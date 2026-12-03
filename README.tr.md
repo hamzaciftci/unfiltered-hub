@@ -5,14 +5,15 @@
 <br>
 
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
+[![CI](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](tsconfig.json)
-[![Testler](https://img.shields.io/badge/testler-49%20geciyor-2ea44f?logo=vitest&logoColor=white)](test/)
+[![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)](package.json)
 [![RFC 8484](https://img.shields.io/badge/RFC-8484-5865F2)](https://datatracker.ietf.org/doc/html/rfc8484)
 [![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-blue)](LICENSE)
 
 [English](README.md) · **Türkçe**
 
-[Hizli Baslangic](#hizli-baslangic) · [Ozellikler](#ozellikler) · [Ucretsiz Katman Butcesi](#cloudflare-ucretsiz-katman-butcesi) · [Guvenlik Modeli](#guvenlik-modeli)
+[Hizli Baslangic](#hizli-baslangic) · [Ozellikler](#ozellikler) · [Ucretsiz Katman Butcesi](#cloudflare-ucretsiz-katman-butcesi) · [Guvenlik](#guvenlik-modeli) · [Mimari](#mimari) · [Dokumantasyon](#dokumantasyon)
 
 </div>
 
@@ -72,21 +73,22 @@ UnfilteredHub, cihazlariniz ile ust DNS saglayicilari arasinda bir katman olarak
 
 ## Hizli Baslangic
 
-**On Kosullar:** Node.js 18+, ucretsiz bir [Cloudflare hesabi](https://dash.cloudflare.com/sign-up).
+**On Kosullar:** Node.js 22+, npm 10+ ve ucretsiz bir [Cloudflare hesabi](https://dash.cloudflare.com/sign-up).
 
 ```bash
 # 1. Klonla ve kur
 git clone https://github.com/hamzaciftci/unfiltered-hub.git
-cd unfiltered-hub && npm install
+cd unfiltered-hub
+npm ci
 
-# 2. Testleri calistir (istege bagli ama onerilir)
-npm test
+# 2. Tip kontrolu, tum testler ve Worker dry-run build islemini calistir
+npm run check
 
 # 3. Cloudflare ile kimlik dogrulamasi yap
 npx wrangler login
 
 # 4. Dagit
-npx wrangler deploy
+npm run deploy
 ```
 
 Worker URL'niz yazdirilacaktir:
@@ -290,6 +292,19 @@ Asagidakilerin detayli incelemesi icin [PRODUCTION_CHECKLIST.md](PRODUCTION_CHEC
 - DGA yanlis pozitif riski degerlendirmesi
 - Onbellek gecersizlestirme uc durumlari
 - DNSSEC AD bayragi tutarliligi
+
+## Dokumantasyon
+
+| Belge | Amac |
+|-------|------|
+| [README.md](README.md) | Bu README'nin Ingilizce surumu |
+| [USAGE.md](USAGE.md) | Cihaz kurulumu, endpoint'ler ve gunluk kullanim |
+| [DOCS.md](DOCS.md) | Protokol detaylari ve ic mimari |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Gelistirme akisi ve katki kurallari |
+| [SECURITY.md](SECURITY.md) | Guvenlik acigi bildirimi ve guvenlik politikasi |
+| [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) | Operasyon limitleri ve production incelemesi |
+
+Her push ve pull request'te tip kontrolu, 49 test, production Worker dry-run build ve production bagimlilik denetimi GitHub Actions ile otomatik calisir.
 
 ## Lisans
 

@@ -5,14 +5,15 @@
 <br>
 
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
+[![CI](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](tsconfig.json)
-[![Tests](https://img.shields.io/badge/tests-49%20passing-2ea44f?logo=vitest&logoColor=white)](test/)
+[![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)](package.json)
 [![RFC 8484](https://img.shields.io/badge/RFC-8484-5865F2)](https://datatracker.ietf.org/doc/html/rfc8484)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 **English** · [Türkçe](README.tr.md)
 
-[Quick Start](#quick-start) · [Features](#features) · [Free Tier Budget](#cloudflare-free-tier-budget) · [Security Model](#security-model) · [Architecture](#architecture)
+[Quick Start](#quick-start) · [Features](#features) · [Free Tier Budget](#cloudflare-free-tier-budget) · [Security](#security-model) · [Architecture](#architecture) · [Documentation](#documentation)
 
 </div>
 
@@ -72,21 +73,22 @@ UnfilteredHub sits between your devices and upstream DNS resolvers. Every DNS qu
 
 ## Quick Start
 
-**Prerequisites:** Node.js 18+, a free [Cloudflare account](https://dash.cloudflare.com/sign-up).
+**Prerequisites:** Node.js 22+, npm 10+, and a free [Cloudflare account](https://dash.cloudflare.com/sign-up).
 
 ```bash
 # 1. Clone and install
 git clone https://github.com/hamzaciftci/unfiltered-hub.git
-cd unfiltered-hub && npm install
+cd unfiltered-hub
+npm ci
 
-# 2. Run the tests (optional but recommended)
-npm test
+# 2. Run type checks, all tests, and a Worker dry-run build
+npm run check
 
 # 3. Authenticate with Cloudflare
 npx wrangler login
 
 # 4. Deploy
-npx wrangler deploy
+npm run deploy
 ```
 
 Your Worker URL will be printed:
@@ -288,6 +290,19 @@ See [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) for a detailed review of:
 - DGA false positive risk assessment
 - Cache invalidation edge cases
 - DNSSEC AD flag consistency
+
+## Documentation
+
+| Document | Purpose |
+|----------|---------|
+| [README.tr.md](README.tr.md) | Turkish version of this README |
+| [USAGE.md](USAGE.md) | Device setup, endpoints, and day-to-day usage |
+| [DOCS.md](DOCS.md) | Protocol details and internal architecture |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Development workflow and contribution rules |
+| [SECURITY.md](SECURITY.md) | Vulnerability reporting and security policy |
+| [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) | Operational limits and production review |
+
+Every push and pull request runs type checking, all 49 tests, a production Worker dry-run build, and a production-dependency audit through GitHub Actions.
 
 ## License
 

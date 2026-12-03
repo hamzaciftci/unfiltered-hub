@@ -42,7 +42,7 @@ UnfilteredHub, DNS gizliliğini şu şekilde korur:
 |---------|----------|
 | **HTTPS şifrelemesi** | Tüm DNS sorguları TLS üzerinden iletilir |
 | **Sıfır loglama** | DNS sorguları kalıcı olarak kaydedilmez |
-| **Sampling istatistikler** | Yalnızca toplu sayaçlar tutulur (hangi domain sorgulandığı değil) |
+| **Tamponlanmış istatistikler** | Yalnızca toplu sayaçlar tutulur; domain veya IP bazlı sorgu kaydı tutulmaz |
 | **Edge işleme** | Veriler Cloudflare edge'de işlenir, merkezi sunucuya gitmez |
 
 #### Saldırı Yüzeyi Analizi
@@ -51,7 +51,7 @@ UnfilteredHub, DNS gizliliğini şu şekilde korur:
 İnternet → Cloudflare Edge → Workers Runtime → unfilteredhub-doh
                                                     │
                                                     ├── Landing Page (statik HTML)
-                                                    ├── DNS Proxy (upstream: 1.1.1.1)
+                                                    ├── DNS Proxy (Cloudflare, Google, Quad9)
                                                     ├── Blocklist (okuma)
                                                     ├── Cache (okuma/yazma)
                                                     ├── Stats (KV yazma)
@@ -89,22 +89,22 @@ UnfilteredHub, DNS gizliliğini şu şekilde korur:
 
 #### DNS Amplification Koruması
 
-- Workers, gelen isteklerin gerçek IP'sini göremez (Cloudflare proxy)
-- Cloudflare'in kendi DDoS koruması aktiftir
-- Workers rate limiting, Cloudflare tarafından yönetilir
+- Worker, hız sınırlaması için `CF-Connecting-IP` başlığını kullanır
+- DNS hız sınırı isolate başına bellekte uygulanır; KV yazması oluşturmaz
+- Cloudflare'in ağ düzeyindeki DDoS koruması ek bir katman sağlar
 
 #### Cache Poisoning
 
 - Cache key'ler deterministik ve öngörülebilir (`domain/type` formatı)
-- Yalnızca upstream Cloudflare DNS (1.1.1.1) yanıtları cache'lenir
+- Cloudflare, Google veya Quad9'dan alınan başarılı yanıtlar cache'lenebilir
 - TTL, upstream yanıtından alınır (min 60s, max 3600s)
 - Cache, Workers Cache API'de saklanır (dış erişim yok)
 
 #### KV Veri Bütünlüğü
 
-- Blocklist domain'leri KV'de salt okunur değer ("1") ile saklanır
-- Admin API ile ekleme/silme, API key gerektirir
-- Bulk import scripti, Cloudflare API token gerektirir
+- Blocklist ve allowlist tek bir KV snapshot kaydında tutulur
+- Admin API ile ekleme ve silme işlemleri güçlü bir API anahtarı gerektirir
+- Snapshot, sorgu başına KV okumasını önlemek için isolate belleğinde önbelleğe alınır
 
 ### Güvenlik En İyi Uygulamaları
 
@@ -170,7 +170,7 @@ UnfilteredHub protects DNS privacy through:
 |---------|-------------|
 | **HTTPS encryption** | All DNS queries transmitted over TLS |
 | **Zero logging** | DNS queries are not permanently recorded |
-| **Sampled statistics** | Only aggregate counters are kept (not which domains were queried) |
+| **Buffered statistics** | Only aggregate counters are kept; no per-domain or per-IP query logs exist |
 | **Edge processing** | Data processed at Cloudflare edge, no central server |
 
 #### Authentication

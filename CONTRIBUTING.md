@@ -153,9 +153,9 @@ Engelleme listesine katkıda bulunabilirsiniz:
 
 | Araç | Minimum Sürüm | Açıklama |
 |------|----------------|----------|
-| Node.js | 18.0+ | JavaScript runtime |
-| npm | 9.0+ | Paket yöneticisi |
-| Wrangler | 3.0+ | Cloudflare Workers CLI |
+| Node.js | 22.0+ | JavaScript runtime |
+| npm | 10.0+ | Paket yöneticisi |
+| Wrangler | 4.129+ | Cloudflare Workers CLI (devDependency olarak gelir) |
 | Git | 2.30+ | Versiyon kontrolü |
 | TypeScript | 5.0+ | (devDependency olarak gelir) |
 
@@ -163,11 +163,11 @@ Engelleme listesine katkıda bulunabilirsiniz:
 
 ```bash
 # 1. Projeyi fork edin ve klonlayın
-git clone https://github.com/KULLANICIADI/unfilteredhub-doh.git
-cd unfilteredhub-doh
+git clone https://github.com/KULLANICIADI/unfiltered-hub.git
+cd unfiltered-hub
 
 # 2. Bağımlılıkları yükleyin
-npm install
+npm ci
 
 # 3. Lokal geliştirme sunucusunu başlatın
 npm run dev
@@ -507,9 +507,9 @@ index.ts
    - DNS yanıtları otomatik TTL ile expire olur
    - KV'de TTL yönetimi manuel yapılmak zorunda
 
-2. **Neden Sampling İstatistikler?**
+2. **Neden Tamponlanmış İstatistikler?**
    - KV yazma limiti: 1000/gün (ücretsiz plan)
-   - Her 10. istekte 1 yazma → ×10 çarpan ile yaklaşık değer
+   - Sorgular bellekte kesin sayılır, en fazla 5 dakikada bir toplu yazılır
    - `ctx.waitUntil()` ile response gecikmesi olmaz
 
 3. **Neden Gömülü Blocklist?**
@@ -566,9 +566,15 @@ curl http://localhost:8787/health
 # Beklenen: { "status": "ok" }
 ```
 
-### Otomatik Test Ekleme (Gelecek)
+### Otomatik Test Ekleme
 
-Vitest veya Miniflare tabanlı test altyapısı planlanmaktadır. Katkıda bulunmak isterseniz:
+Testler Vitest ile `test/` klasöründe tutulur. Değişiklik göndermeden önce tam kalite kontrolünü çalıştırın:
+
+```bash
+npm run check
+```
+
+Yeni birim testi eklemek için mevcut test yapısını izleyin:
 
 ```typescript
 // test/blocker.test.ts (örnek yapı)

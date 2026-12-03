@@ -200,11 +200,11 @@ https://dns-cache.unfilteredhub.com/{domain}/{TYPE}
 
 ### stats.ts — Istatistik Sayaclari
 
-**Sampling mekanizmasi:**
+**Tamponlama mekanizmasi:**
 - Her istek icin KV yazma yapmak free tier limitini asar
-- `SAMPLE_RATE = 10`: Her 10. istekte bir KV'ye yazar
-- Yazarken sayaclari x10 arttirir (yakinsama)
-- In-memory `requestCounter` izole basina calisir
+- Her sorgu isolate bellegindeki sayaclara kesin olarak eklenir
+- Sayaclar en fazla 5 dakikada bir KV'ye toplu yazilir
+- Basarisiz KV yazmalari yeniden tamponlanir ve sonraki flush'ta tekrar denenir
 
 **KV key formati:**
 ```
@@ -216,12 +216,12 @@ stats:YYYY-MM-DD
 { "total": 1250, "blocked": 340, "cached": 580, "date": "2026-02-13" }
 ```
 
-**Expiration:** 48 saat (otomatik temizlik)
+**Expiration:** 8 gun (otomatik temizlik)
 
 #### `recordQuery(kv, opts): Promise<void>`
 - `ctx.waitUntil()` ile cagirilir (non-blocking)
-- Sampling kontrolu yapar
-- Mevcut stats'i okur, gunceller, geri yazar
+- Bellekteki sayaclari gunceller
+- Flush araligi doldugunda mevcut stats'i okur, toplu sayaclari ekler ve geri yazar
 
 #### `getStats(kv, date?): Promise<DailyStats | null>`
 - Belirli bir gunun istatistiklerini doner
@@ -487,8 +487,8 @@ if (Date.now() - lastFlush >= 5 dk) flushStats(kv);
 
 3. **KV eventual consistency**: KV yazmalari tum POP'lara aninda yansimaz (~60s gecikme). Admin API ile eklenen domainler aninda engellenmeyebilir.
 
-4. **Sampling hassasiyeti**: Istatistikler yaklasik degerlerdir (x10 carpan). Dusuk trafikli saatlerde sapma olabilir.
+4. **Tampon kaybi**: Bir isolate 5 dakikalik flush'tan once kapanirsa yalnizca o isolate'in yazilmamis sayaclari kaybolabilir; fazla sayim olusmaz.
 
 5. **Worker CPU limiti (10ms free tier)**: Cok buyuk blocklist'ler CPU limitini zorlayabilir. Gomulu liste + KV hybrid yaklasim bu sorunu azaltir.
 
-6. **Rate limiting yok**: Kotu niyetli kullanim icin rate limiting mevcut degildir. Cloudflare'in kendi DDoS korumasina guvenilir.
+6. **Rate limiting isolate basinadir**: Sayaclar KV maliyeti olusturmamak icin bellekte tutulur ve farkli isolate'lar arasinda paylasilmaz.

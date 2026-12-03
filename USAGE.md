@@ -86,7 +86,7 @@ Web tabanlı admin paneli ile sunucunuzu izleyebilir ve yönetebilirsiniz:
 - **Engel listesi yönetimi:** Domain ekleme/silme, listeleme
 - **Otomatik yenileme:** 30 saniyede bir güncellenir
 
-Erişim: `https://worker-adresiniz/admin/dashboard?key=API_KEY`
+Erişim: `https://worker-adresiniz/admin/dashboard`. Anahtarınızı giriş ekranında girin; anahtar URL'ye yazılmaz.
 
 ### 6. Tüm Cihazları Destekler
 
@@ -167,16 +167,16 @@ UnfilteredHub upstream DNS sunucusunun DNSSEC doğrulamasına güvenir. Kendi ba
 
 ### Adım 1: Gereksinimler
 
-- **Node.js 18+** yüklü olmalı
+- **Node.js 22+** ve **npm 10+** yüklü olmalı
 - **Cloudflare hesabı** (ücretsiz) açılmalı
 - Terminal / komut satırı kullanılmalı
 
 ### Adım 2: Projeyi İndir ve Kur
 
 ```bash
-git clone <repo-url>
-cd unfilteredhub-doh
-npm install
+git clone https://github.com/hamzaciftci/unfiltered-hub.git
+cd unfiltered-hub
+npm ci
 ```
 
 ### Adım 3: Cloudflare'e Giriş Yap
@@ -195,7 +195,7 @@ npx wrangler secret put ADMIN_KEY
 # Güçlü bir key girin (örnek: openssl rand -hex 32)
 ```
 
-Lokal geliştirme için `wrangler.toml` içindeki `[vars]` bölümü kullanılabilir.
+Lokal geliştirme için `.dev.vars.example` dosyasını `.dev.vars` olarak kopyalayın ve anahtarı bu dosyada tanımlayın. `.dev.vars` Git tarafından yok sayılır.
 
 ### Adım 5: Deploy Et
 
@@ -278,13 +278,13 @@ Sunucunuzdaki tüm endpoint'ler:
 | `/apple-profile?domain=X` | GET | Yok | iOS/macOS .mobileconfig profili indir |
 | `/android?domain=X` | GET | Yok | Android kurulum rehberi sayfası |
 | `/android-config?domain=X` | GET | Yok | Android JSON config + DNS Stamp indir |
-| `/admin/dashboard?key=X` | GET | API Key | Admin panel (web UI) |
+| `/admin/dashboard` | GET | Giriş ekranı | Admin panel (web UI) |
 | `/admin/stats` | GET | API Key | İstatistikler (JSON) |
 | `/admin/blocklist` | GET | API Key | Engel listesi görüntüle (sayfalı) |
 | `/admin/blocklist` | POST | API Key | Domain ekle `{"domains":["x.com"]}` |
 | `/admin/blocklist` | DELETE | API Key | Domain sil `{"domains":["x.com"]}` |
 
-**Auth Yöntemi:** `X-API-Key` header veya `?key=` query parametresi
+**Auth yöntemi:** Admin API çağrılarında `X-API-Key` başlığı kullanılır. Güvenlik nedeniyle `?key=` sorgu parametresi reddedilir.
 
 ---
 
@@ -330,7 +330,7 @@ curl -X DELETE "https://worker-adresiniz/admin/blocklist" \
 
 ### Dashboard'dan Yönetim
 
-`/admin/dashboard?key=ADMIN_KEY_INIZ` adresinden web arayüzü ile domain ekleyebilir/silebilirsiniz.
+`/admin/dashboard` adresini açıp anahtarınızı giriş ekranında girerek domain ekleyebilir veya silebilirsiniz.
 
 ---
 
@@ -378,13 +378,9 @@ Her DNS yanıtında şu özel başlıklar bulunur:
 | `X-Cache` | Önbellek durumu | `HIT` veya `MISS` |
 | `Access-Control-Allow-Origin` | CORS izni | `*` |
 
-### İstatistik Sampling
+### Tamponlanmış İstatistikler
 
-KV yazma limiti nedeniyle istatistikler örnekleme ile kaydedilir:
-- Her 10 istekten 1'i KV'ye yazılır
-- Sayaçlar 10x çarpanı ile hesaplanır
-- KV kayıtları 48 saat sonra otomatik silinir (expirationTtl)
-- `ctx.waitUntil()` ile non-blocking — yanıt gecikmesi olmaz
+İstatistikler her sorguda bellekte kesin olarak artırılır ve KV yazma limitini korumak için en fazla 5 dakikada bir toplu halde yazılır. Kayıtlar 8 gün tutulur. Bir isolate tamponu yazılmadan kapanırsa küçük bir eksik sayım oluşabilir; örnekleme veya tahmini çarpan kullanılmaz.
 
 ### DNS Stamp Formatı
 
@@ -410,7 +406,7 @@ Format: `sdns://` + Base64url kodlanmış binary:
 | Genel (/, /health, /dns-query, profiller) | Yok — herkese açık |
 | Admin (/admin/*) | API Key zorunlu |
 
-Admin API key'i `X-API-Key` header veya `?key=` query parametresi ile gönderilir.
+Admin API anahtarı yalnızca `X-API-Key` başlığıyla gönderilir. `?key=` sorgu parametresi anahtarın erişim kayıtlarına sızmasını önlemek için reddedilir.
 
 ### Öneriler
 

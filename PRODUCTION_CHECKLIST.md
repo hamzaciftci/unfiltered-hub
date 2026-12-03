@@ -177,4 +177,4 @@
 2. **Consider DO/CD cache key**: If DNSSEC-strict clients are expected, add DO flag to cache key to prevent AD flag mismatch.
 3. **Test with real DNS clients**: Verify behavior with `dig`, `kdig`, Firefox DoH, and iOS/Android private DNS.
 4. **Set up Cloudflare Workers analytics**: Monitor error rates, latency percentiles, and cache hit ratio.
-5. **Wrangler version**: Currently on 3.114.17, latest is 4.65.0. Update before production deploy.
+5. **Wrangler version**: Wrangler 4.129.0 is pinned through the package lock and verified with a production dry-run build.
