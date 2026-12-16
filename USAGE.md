@@ -4,14 +4,14 @@
 
 ## Connect a device
 
-Before using the public Worker, review its [providers and privacy settings](https://unfilteredhub-doh.nobetci-eczane.workers.dev/transparency?lang=en). The operator, Cloudflare and the selected resolver can process your queries. Everyone using this endpoint shares one filter profile. For personal rules, [deploy your own Worker](PRODUCTION_CHECKLIST.md).
+Before using the public Worker, review its [providers and privacy settings](https://dns.hamzaciftci.com/transparency?lang=en). The operator, Cloudflare and the selected resolver can process your queries. Everyone using this endpoint shares one filter profile. For personal rules, [deploy your own Worker](PRODUCTION_CHECKLIST.md).
 
-1. Save your current DNS settings. Open the [public setup wizard](https://unfilteredhub-doh.nobetci-eczane.workers.dev/setup?lang=en) or `/setup?lang=en` on your own HTTPS Worker.
+1. Save your current DNS settings. Open the [public setup wizard](https://dns.hamzaciftci.com/setup?lang=en) or `/setup?lang=en` on your own HTTPS Worker.
 2. Select a device and check the hostname or DoH URL. Choose **Preview settings** and verify the destination before installing. The QR code contains the URL only.
 3. If your client accepts a custom DoH URL, paste the full address from the preview. For the public Worker, use the URL below.
 
 ```text
-https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query
+https://dns.hamzaciftci.com/dns-query
 ```
 
 | Device | Set up | Restore |
@@ -22,7 +22,7 @@ https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query
 
 ## Test DNS
 
-Open the [public connection check](https://unfilteredhub-doh.nobetci-eczane.workers.dev/whoami?lang=en) or `/whoami?lang=en` on your own Worker. Select **Test connection**. Read the results independently.
+Open the [public connection check](https://dns.hamzaciftci.com/whoami?lang=en) or `/whoami?lang=en` on your own Worker. Select **Test connection**. Read the results independently.
 
 - **Worker reachability** shows whether the page or DNS endpoint responded over HTTP. Check `/health` for the service version and provider list.
 - **Sample DNS response** checks a single JSON A query for `example.com`. HTTP 200 alone does not establish that it returned a usable IPv4 address. If strict provider selection allows only Quad9, the page skips the JSON test and leaves binary DoH unverified.
@@ -66,17 +66,17 @@ DoH encrypts DNS traffic. It leaves your public IP unchanged. Cloudflare and the
 
 ## Kullanım kılavuzu
 
-Genel DNS-over-HTTPS (DoH) sunucusuna bağlanmadan önce [sağlayıcı ve gizlilik ayarlarını](https://unfilteredhub-doh.nobetci-eczane.workers.dev/transparency?lang=tr) inceleyin. İşletmeci, Cloudflare ve seçilen sağlayıcı sorgularınızı işleyebilir. Kişisel kurallar için [kendi Worker’ınızı kurun](PRODUCTION_CHECKLIST.md).
+Genel DNS-over-HTTPS (DoH) sunucusuna bağlanmadan önce [sağlayıcı ve gizlilik ayarlarını](https://dns.hamzaciftci.com/transparency?lang=tr) inceleyin. İşletmeci, Cloudflare ve seçilen sağlayıcı sorgularınızı işleyebilir. Kişisel kurallar için [kendi Worker’ınızı kurun](PRODUCTION_CHECKLIST.md).
 
 Aynı adrese bağlanan tüm cihazlar ortak filtre profilini kullanır. `dns.example` temsili bir sunucudur. DoH destekleyen uygulamalara genel sunucunun tam adresini girebilirsiniz.
 
 ```text
-https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query
+https://dns.hamzaciftci.com/dns-query
 ```
 
 ## 1. Hedef adresi kontrol edin
 
-1. Önceki DNS ayarlarınızı kaydedin. [Genel sunucunun kurulum sayfasını](https://unfilteredhub-doh.nobetci-eczane.workers.dev/setup?lang=tr) veya kendi Worker’ınızda `/setup?lang=tr` adresini açın.
+1. Önceki DNS ayarlarınızı kaydedin. [Genel sunucunun kurulum sayfasını](https://dns.hamzaciftci.com/setup?lang=tr) veya kendi Worker’ınızda `/setup?lang=tr` adresini açın.
 2. Cihazı seçin. Sunucu alan adını veya tam DoH adresini girin. `dns.example` ve `https://dns.example/dns-query` aynı hedefi belirtir.
 3. **Ayarları önizle** düğmesini seçin. Hedefin seçtiğiniz sunucuya ait olduğunu doğrulayın. QR kodu yalnızca gösterilen HTTPS adresini içerir. QR kodu Worker içinde üretilir.
 4. Aşağıdaki cihaz adımlarını uygulayın. Sorun yaşarsanız kaydettiğiniz DNS ayarlarına dönün.
@@ -95,7 +95,7 @@ Android’in sistem düzeyindeki Özel DNS alanı DNS-over-TLS (DoT) kullanır. 
 
 ## 2. Bağlantıyı sınayın
 
-[Genel sunucunun bağlantı testini](https://unfilteredhub-doh.nobetci-eczane.workers.dev/whoami?lang=tr) veya kendi Worker’ınızda `/whoami?lang=tr` adresini açın. **Bağlantıyı test et** düğmesi JSON destekleyen bir sağlayıcı varsa `example.com` için bir A sorgusu gönderir. Üç sonucu ayrı değerlendirin.
+[Genel sunucunun bağlantı testini](https://dns.hamzaciftci.com/whoami?lang=tr) veya kendi Worker’ınızda `/whoami?lang=tr` adresini açın. **Bağlantıyı test et** düğmesi JSON destekleyen bir sağlayıcı varsa `example.com` için bir A sorgusu gönderir. Üç sonucu ayrı değerlendirin.
 
 | Gösterge | Nasıl okunur? |
 | --- | --- |

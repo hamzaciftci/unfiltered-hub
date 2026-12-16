@@ -1,18 +1,18 @@
 <div align="center">
 
-<a href="https://unfilteredhub-doh.nobetci-eczane.workers.dev/?lang=tr"><img src="assets/banner.svg" alt="UnfilteredHub — Cloudflare Workers üzerinde kendi DNS-over-HTTPS sunucun" width="100%"></a>
+<a href="https://dns.hamzaciftci.com/?lang=tr"><img src="assets/banner.svg" alt="UnfilteredHub — Cloudflare Workers üzerinde kendi DNS-over-HTTPS sunucun" width="100%"></a>
 
 <br>
 
 [![CI](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml)
-[![Canlı hizmet durumu](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Funfilteredhub-doh.nobetci-eczane.workers.dev%2Fhealth&query=%24.status&label=production&color=086251)](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health)
+[![Canlı hizmet durumu](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdns.hamzaciftci.com%2Fhealth&query=%24.status&label=production&color=086251)](https://dns.hamzaciftci.com/health)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](tsconfig.json)
 [![Paket](https://img.shields.io/github/package-json/v/hamzaciftci/unfiltered-hub/main?label=package&color=172d33)](package.json)
 [![GitHub Release](https://img.shields.io/github/v/release/hamzaciftci/unfiltered-hub?label=release&color=086251)](https://github.com/hamzaciftci/unfiltered-hub/releases/latest)
 [![MIT](https://img.shields.io/badge/license-MIT-086251)](LICENSE)
 
-[English](README.md) · **Türkçe** · **[Canlı site](https://unfilteredhub-doh.nobetci-eczane.workers.dev/?lang=tr)** · [Cihaz kurulumu](https://unfilteredhub-doh.nobetci-eczane.workers.dev/setup?lang=tr) · [DNS API](DOCS.md#dns-yolu)
+[English](README.md) · **Türkçe** · **[Canlı site](https://dns.hamzaciftci.com/?lang=tr)** · [Cihaz kurulumu](https://dns.hamzaciftci.com/setup?lang=tr) · [DNS API](DOCS.md#dns-yolu)
 
 [Önce deneyin](#canlı-hizmeti-deneyin) · [Kurulum](#hızlı-başlangıç) · [Diğer cihazlar](#cihaz-bağlama) · [Kullanım](#günlük-kullanım) · [Kendi sunucunuz](#kendi-sunucunuzu-kurun)
 
@@ -42,31 +42,31 @@ Filtre yalnızca bu hizmete gönderilen DNS sorgularına uygulanır. Reklam ve a
 
 | Deneme | Yanıtı nasıl okursunuz? |
 |---|---|
-| [İzin verilen alan adı · example.com](https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query?name=example.com&type=A) | `"Status":0` ve `Answer` bölümündeki IP adresleri, sorgunun başarılı olduğunu gösterir. |
-| [Engellenen alan adı · ads.doubleclick.net](https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query?name=ads.doubleclick.net&type=A) | `"Status":3` ile birlikte `Blocked by UnfilteredHub` yazıyorsa adresi filtre engellemiştir. Bu bağlantı reklam sitesini açmaz. |
+| [İzin verilen alan adı · example.com](https://dns.hamzaciftci.com/dns-query?name=example.com&type=A) | `"Status":0` ve `Answer` bölümündeki IP adresleri, sorgunun başarılı olduğunu gösterir. |
+| [Engellenen alan adı · ads.doubleclick.net](https://dns.hamzaciftci.com/dns-query?name=ads.doubleclick.net&type=A) | `"Status":3` ile birlikte `Blocked by UnfilteredHub` yazıyorsa adresi filtre engellemiştir. Bu bağlantı reklam sitesini açmaz. |
 
 Bu bağlantılar yalnızca örnek sorgu gönderir. Filtreyi günlük kullanımda etkinleştirmek için aşağıdaki kurulumu yapın.
 
 ## Hızlı başlangıç
 
-**Bilgisayarda önce tek bir tarayıcıda deneyebilirsiniz.** Bu şekilde telefonunuzun ve diğer uygulamalarınızın ayarları değişmez. Hazır hizmeti seçerseniz işletmeci, Cloudflare ve DNS sağlayıcısı sorguladığınız alan adlarını görebilir. Önce [gizlilik ve sağlayıcı bilgilerini inceleyin](https://unfilteredhub-doh.nobetci-eczane.workers.dev/transparency?lang=tr).
+**Bilgisayarda önce tek bir tarayıcıda deneyebilirsiniz.** Bu şekilde telefonunuzun ve diğer uygulamalarınızın ayarları değişmez. Hazır hizmeti seçerseniz işletmeci, Cloudflare ve DNS sağlayıcısı sorguladığınız alan adlarını görebilir. Önce [gizlilik ve sağlayıcı bilgilerini inceleyin](https://dns.hamzaciftci.com/transparency?lang=tr).
 
 **Kopyalayacağınız DNS adresi**
 
 ```text
-https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query
+https://dns.hamzaciftci.com/dns-query
 ```
 
 1. Chrome’da **Ayarlar → Gizlilik ve güvenlik → Güvenlik** bölümünü açın. Mevcut DNS ayarınızı not edin.
 2. **Güvenli DNS kullan** seçeneğini açın ve sağlayıcı listesinden özel sağlayıcıyı seçin.
 3. Yukarıdaki adresi `https://` ile başlayıp `/dns-query` ile bitecek şekilde yapıştırın. Ana sayfanın `?lang=tr` içeren adresi bu alanda kullanılmaz.
-4. [Bağlantı sayfasında](https://unfilteredhub-doh.nobetci-eczane.workers.dev/whoami?lang=tr) **Bağlantıyı test et** düğmesine basın. [Sonuçları nasıl okuyacağınızı](#günlük-kullanım) aşağıda bulabilirsiniz.
+4. [Bağlantı sayfasında](https://dns.hamzaciftci.com/whoami?lang=tr) **Bağlantıyı test et** düğmesine basın. [Sonuçları nasıl okuyacağınızı](#günlük-kullanım) aşağıda bulabilirsiniz.
 
 Ayar görünmüyorsa cihazınız bir kurum veya ebeveyn tarafından yönetiliyor olabilir. [Chrome’un resmi kılavuzu](https://support.google.com/chrome/answer/10468685?co=GENIE.Platform%3DDesktop&hl=tr)
 
 ## Cihaz bağlama
 
-[Cihaz kurulumunu açın](https://unfilteredhub-doh.nobetci-eczane.workers.dev/setup?lang=tr), cihazınızı seçin ve **Ayarları önizle** düğmesine basın. Hazır hizmet için sunucu adını olduğu gibi bırakın. Kendi sunucunuzu kurduysanız onun alan adını girin. Önizleme ve QR kodu cihazın ayarlarını kendiliğinden değiştirmez.
+[Cihaz kurulumunu açın](https://dns.hamzaciftci.com/setup?lang=tr), cihazınızı seçin ve **Ayarları önizle** düğmesine basın. Hazır hizmet için sunucu adını olduğu gibi bırakın. Kendi sunucunuzu kurduysanız onun alan adını girin. Önizleme ve QR kodu cihazın ayarlarını kendiliğinden değiştirmez.
 
 ![Android seçiliyken canlı Worker adresini gösteren kurulum ekranı](assets/setup-tr.png)
 
@@ -79,7 +79,7 @@ Ayar görünmüyorsa cihazınız bir kurum veya ebeveyn tarafından yönetiliyor
 
 ## Günlük kullanım
 
-Kurulumdan sonra UnfilteredHub sayfasını açık tutmanız gerekmez. Tarayıcınızı her zamanki gibi kullanın. [Yerleşik listede](https://unfilteredhub-doh.nobetci-eczane.workers.dev/blocklist?lang=tr) bir alan adını arayabilir veya listeyi indirebilirsiniz.
+Kurulumdan sonra UnfilteredHub sayfasını açık tutmanız gerekmez. Tarayıcınızı her zamanki gibi kullanın. [Yerleşik listede](https://dns.hamzaciftci.com/blocklist?lang=tr) bir alan adını arayabilir veya listeyi indirebilirsiniz.
 
 - **Test sonucu.** “Erişildi · HTTP 200” sunucuya ulaşıldığını, “Geçerli A kaydı” ise `example.com` için adres alındığını gösterir. Sayfa diğer uygulamaların DNS ayarlarını göremediği için “Cihazın DNS yolu” alanında “Doğrulanamadı” yazabilir.
 - **Bir site açılmıyorsa** önceki DNS sağlayıcınıza dönüp aynı siteyi tekrar deneyin. Hazır hizmette herkes aynı filtreyi kullanır. Size özel istisnalar için [kendi sunucunuzu kurabilirsiniz](#kendi-sunucunuzu-kurun).
@@ -110,7 +110,7 @@ Wrangler’ın gösterdiği adresi açın. `/health` yanıtında `"status": "ok"
 
 ![Kural denetimi, alt alanı engelleyen üst alanı ve yerleşik listeyi gösteriyor](assets/rule-tr.png)
 
-[Canlı sayfa](https://unfilteredhub-doh.nobetci-eczane.workers.dev/?lang=tr) ve DNS hizmeti aynı Cloudflare Worker üzerinde çalışır. [Ana sayfa](src/landing.ts), [ortak tasarım](src/ui.ts) ve [sayfaları yönlendiren kod](src/index.ts) bu depodadır. [16 Aralık 2026’da yayımlanan v3.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v3.0.0) sürümünü [canlı sunucuyla](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health) ve [paketle](package.json) karşılaştırabilirsiniz.
+[Canlı sayfa](https://dns.hamzaciftci.com/?lang=tr) ve DNS hizmeti aynı Cloudflare Worker üzerinde çalışır. [Ana sayfa](src/landing.ts), [ortak tasarım](src/ui.ts) ve [sayfaları yönlendiren kod](src/index.ts) bu depodadır. [16 Aralık 2026’da yayımlanan v3.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v3.0.0) sürümünü [canlı sunucuyla](https://dns.hamzaciftci.com/health) ve [paketle](package.json) karşılaştırabilirsiniz.
 
 ## Özellikler
 
@@ -269,7 +269,7 @@ DoH, cihaz ile Worker ve Worker ile sağlayıcı arasındaki bağlantıları şi
 
 | Sürüm | Durum veya tarih | Öne çıkan değişiklikler |
 |---|---|---|
-| [3.0.0](CHANGELOG.md#v300) | [Canlıda](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health) · 2026-12-16 | Kural değişikliklerini önizleyebilir, filtre profillerini karşılaştırabilir ve odak saatlerini planlayabilirsiniz. |
+| [3.0.0](CHANGELOG.md#v300) | [Canlıda](https://dns.hamzaciftci.com/health) · 2026-12-16 | Kural değişikliklerini önizleyebilir, filtre profillerini karşılaştırabilir ve odak saatlerini planlayabilirsiniz. |
 | [2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0) | 2026-07-07 | İkili DNS yanıtları için önbellek ve kişisel izin kuralları eklendi. KV’ye yazma sayısını azaltmak için sayaçlar toplu kaydedilmeye başladı. |
 | [1.0.0](https://github.com/hamzaciftci/unfiltered-hub/tree/v1.0.0) | 2026-02-15 | İlk sürümde alan adı filtreleme, uyarlanabilir DNS sağlayıcısı seçimi ve cihaz kurulum sihirbazı sunuldu. |
 
