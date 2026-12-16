@@ -1,25 +1,42 @@
 <div align="center">
 
-<img src="assets/banner.svg" alt="UnfilteredHub — Cloudflare Workers üzerinde kendi DNS-over-HTTPS sunucun" width="100%">
+<a href="https://unfilteredhub-doh.nobetci-eczane.workers.dev/?lang=tr"><img src="assets/banner.svg" alt="UnfilteredHub — Cloudflare Workers üzerinde kendi DNS-over-HTTPS sunucun" width="100%"></a>
 
 <br>
 
 [![CI](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml)
+[![Canlı hizmet durumu](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Funfilteredhub-doh.nobetci-eczane.workers.dev%2Fhealth&query=%24.status&label=production&color=086251)](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](tsconfig.json)
 [![Paket](https://img.shields.io/github/package-json/v/hamzaciftci/unfiltered-hub/main?label=package&color=172d33)](package.json)
 [![GitHub Release](https://img.shields.io/github/v/release/hamzaciftci/unfiltered-hub?label=release&color=086251)](https://github.com/hamzaciftci/unfiltered-hub/releases/latest)
 [![MIT](https://img.shields.io/badge/license-MIT-086251)](LICENSE)
 
-[English](README.md) · **Türkçe**
+[English](README.md) · **Türkçe** · **[Canlı site](https://unfilteredhub-doh.nobetci-eczane.workers.dev/?lang=tr)** · [Cihaz kurulumu](https://unfilteredhub-doh.nobetci-eczane.workers.dev/setup?lang=tr) · [DNS API](DOCS.md#dns-yolu)
 
-[Kurulum](#hızlı-başlangıç) · [Cihazlar](#cihaz-bağlama) · [Özellikler](#özellikler) · [Mimari](#mimari) · [Testler](#testler) · [Dağıtım](#dağıtım) · [Belgeler](#belgeler) · [CHANGELOG](#changelog)
+[Başlangıç](#hızlı-başlangıç) · [Cihazlar](#cihaz-bağlama) · [Özellikler](#özellikler) · [Mimari](#mimari) · [Testler](#testler) · [Dağıtım](#dağıtım) · [Güvenlik](#güvenlik-modeli) · [Belgeler](#belgeler) · [CHANGELOG](#changelog)
 
 </div>
 
-**UnfilteredHub**, kendi Cloudflare Workers hesabınızda çalıştırabileceğiniz kişisel bir DNS-over-HTTPS (DoH) vekilidir. Yerleşik listeyle reklam ve izleyici alan adlarını filtreleyebilirsiniz. Yönetim panelinde bir siteyi hangi kuralın engellediğini görebilir, istisna eklemeden önce etkisini inceleyebilirsiniz. Temel filtreleme için veritabanı gerekmez.
+**UnfilteredHub**, kendi Cloudflare hesabınızda çalıştırabileceğiniz bir DNS-over-HTTPS (DoH) vekilidir. Worker, sorguyu DNS sağlayıcısına göndermeden önce reklam ve izleyici alan adlarını filtreler. Yerleşik liste için veritabanı gerekmez. Kendi sunucunuzda bir engelin nedenini görebilir ve ekleyeceğiniz istisnanın hangi alt alanları etkileyeceğini önceden inceleyebilirsiniz.
 
-Bu kılavuz [`main` dalındaki v3.0.0](package.json) içindir. GitHub’da yayımlanan son sürüm [v2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0). [Sürümleri karşılaştırın](#changelog).
+Bu yerel panel örneğinde `doubleclick.net` kuralı, `ads.doubleclick.net` alt alanını da engelliyor. Panel, DNS sorgusu göndermeden geçerli kuralları denetliyor.
+
+![Kural denetimi, alt alanı engelleyen üst alanı ve yerleşik listeyi gösteriyor](assets/rule-tr.png)
+
+## Canlı hizmeti deneyin
+
+[Canlı Worker](https://unfilteredhub-doh.nobetci-eczane.workers.dev/?lang=tr) ile [main dalındaki paket](package.json) [v3.0.0](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health) sürümünde. 16 Aralık 2026 itibarıyla GitHub’da yayımlanan son sürüm [v2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0).
+
+**DoH adresi**
+
+```text
+https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query
+```
+
+[Örnek A sorgusu gönderin](https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query?name=example.com&type=A) · [Filtre listesini inceleyin](https://unfilteredhub-doh.nobetci-eczane.workers.dev/blocklist?lang=tr) · [Bağlantıyı sınayın](https://unfilteredhub-doh.nobetci-eczane.workers.dev/whoami?lang=tr)
+
+Kişisel DNS trafiğinizi yönlendirmeden önce [sağlayıcıları ve gizlilik ayarlarını inceleyin](https://unfilteredhub-doh.nobetci-eczane.workers.dev/transparency?lang=tr). Hizmetin işletmecisi ve üst DNS sağlayıcısı sorguladığınız adları görebilir. Bu sunucuda yönetim kapalıdır. Kuralları yönetmek için [kendi Worker’ınızı yayımlayın](#dağıtım).
 
 ## Hızlı başlangıç
 
@@ -36,9 +53,9 @@ Wrangler’ın gösterdiği adresi açın. `/health` yanıtında `"status": "ok"
 
 ## Cihaz bağlama
 
-[HTTPS üzerinden yayımladığınız Worker’da](#dağıtım) `/setup` sayfasını açın. Mevcut DNS ayarlarınızı not edin, cihazınızı veya tarayıcınızı seçin ve oluşturulan adresin kendi Worker’ınıza ait olduğunu doğrulayın. Görüntüde yerel bir kurulum örneği var.
+[Cihaz kurulumunu](https://unfilteredhub-doh.nobetci-eczane.workers.dev/setup?lang=tr) açın veya [kendi Worker’ınızda](#dağıtım) `/setup` sayfasına gidin. Önce mevcut DNS ayarlarınızı kaydedin. Cihazınızı seçin ve ayarları uygulamadan önce sunucu adını kontrol edin.
 
-![Örnek sunucu adıyla yerelde çalışan UnfilteredHub cihaz kurulum ekranı](assets/setup-tr.png)
+![Android seçiliyken canlı Worker adresini gösteren kurulum ekranı](assets/setup-tr.png)
 
 - **Apple** · İmzasız `.mobileconfig` profilini yüklemeden önce kontrol edin. Önceki ayara dönmek için profili kaldırın.
 - **Android** · Intra gibi özel DoH adresi kabul eden bir uygulama kullanın. Android’in Özel DNS alanı DoT sunucusu bekler. Worker HTTPS sunar. JSON yapılandırması ve DNS Stamp aynı filtreli adresi belirtir.
@@ -96,6 +113,18 @@ Bu komut boş listeyle karşılaştırma yapar, boyutları ve atlanan satırlar�
 
 [TypeScript Worker](src/index.ts), Cloudflare Cache API’ye erişmeden **önce** alan kurallarını değerlendirir. Engellenen alan adı için üst sağlayıcıya sorgu gönderilmez.
 
+### Teknoloji yığını
+
+| Katman | Teknoloji |
+|---|---|
+| Çalışma ortamı | Cloudflare Workers üzerinde katı modda TypeScript, dağıtım için Wrangler |
+| DNS | RFC 8484 ikili iletileri, JSON sorguları ve Cloudflare Cache API |
+| İsteğe bağlı depolama | Kural kopyaları ve sayaçlar için Workers KV, yazmaları koordine etmek için SQLite tabanlı Durable Objects |
+| Arayüz | Sunucuda üretilen HTML, CSS, tarayıcıda JavaScript ve `qrcode-generator` |
+| Doğrulama | Vitest, Miniflare, Playwright ve GitHub Actions |
+
+### DNS sorgusunun izlediği yol
+
 ```mermaid
 flowchart TD
     A["Cihaz · HTTPS üzerinden DNS"] --> B["Worker · Sorgu ve sınır denetimi"]
@@ -151,6 +180,8 @@ npm run test:browser
 
 ## Dağıtım
 
+GitHub Actions yalnızca kontrolleri çalıştırır. Yayını ayrıca Wrangler ile yaparsınız. Benzersiz bir Worker adı seçip önce test ortamında deneyin. Mevcut hizmeti güncellerken etkin bağlantıları, gizli değerleri ve geçiş geçmişini koruyun.
+
 Hedef hesabı, [wrangler.toml](wrangler.toml) içindeki bağlantıları ve kalan kotaları doğrulayın. [Güvenlik modelini](#güvenlik-modeli), [ücretsiz plan kotalarını](#cloudflare-ücretsiz-katman-bütçesi) ve [yayın kontrol listesini](PRODUCTION_CHECKLIST.md) inceleyin. Aşağıdaki komutları yalnızca o hesaba yayın yapacağınız zaman çalıştırın.
 
 ```bash
@@ -167,7 +198,7 @@ DoH, cihaz ile Worker ve Worker ile sağlayıcı arasındaki bağlantıları şi
 
 - Uygulama tek tek sorgu geçmişi tutmadan toplu sayaçlar üretir. Repodaki yapılandırmada Worker günlükleri ve izleri kapalıdır. Hesap ayarlarını, ara sunucuları, üst sağlayıcı günlüklerini ve istemci geçmişini ayrıca değerlendirin. `PUBLIC_STATS="true"` yalnızca günlük toplamları herkese açmak istiyorsanız kullanılmalı.
 - Güçlü ve rastgele bir `ADMIN_KEY` değerini `npx wrangler secret put ADMIN_KEY` ile tanımlayın. Yerelde `.dev.vars.example` dosyasını Git’in yok saydığı `.dev.vars` dosyasına kopyalayın. Anahtarı URL’ye veya izlenen dosyaya koymayın. Anahtar eksikse, 16 karakterden kısaysa veya bilinen zayıf değerlerden biriyse yönetim kapalı kalır.
-- Panel anahtarı yalnızca sayfa belleğinde tutar ve `X-API-Key` başlığında gönderir. Yenilemede veya 15 dakika hareketsizlikte oturum kapanır. `ADMIN_ALLOWED_IPS` erişimi isteğe bağlı sınırlar. HMAC istemcileri [DOCS.md](DOCS.md#teknik-kılavuz) içindeki güncel zaman damgası, nonce ve gövdeye bağlı imza biçimini kullanmalıdır. Tekrar denetimleri Worker süreciyle sınırlıdır.
+- Panel anahtarı yalnızca sayfa belleğinde tutar ve `X-API-Key` başlığında gönderir. Yenilemede veya 15 dakika hareketsizlikte oturum kapanır. `ADMIN_ALLOWED_IPS` erişimi isteğe bağlı sınırlar. HMAC istemcileri [DOCS.md](DOCS.md#hmac-ve-istek-doğrulama) içindeki güncel zaman damgası, nonce ve gövdeye bağlı imza biçimini kullanmalıdır. Tekrar denetimleri Worker süreciyle sınırlıdır.
 - DNS sınırları her Worker sürecinin kendi belleğinde uygulanır. Tehlikeli sorgu türleri ve yüksek entropili adlar dâhil şüpheli etiketler denetlenir. Varsayılan sınır IP başına dakikada 200 sorgudur. Aşırı trafik veya tekrarlanan şüpheli sorgular beş dakikalık engel getirebilir. HTTP 429 yanıtında `Retry-After` bulunur. Yönetim okumaları, yazmaları ve başarısız girişler ayrı sınırlara tabidir.
 
 ## Cloudflare ücretsiz katman bütçesi
@@ -188,7 +219,7 @@ DoH, cihaz ile Worker ve Worker ile sağlayıcı arasındaki bağlantıları şi
 
 | Sürüm | Durum veya tarih | Öne çıkan değişiklikler |
 |---|---|---|
-| [3.0.0](CHANGELOG.md#unreleased) | Henüz yayımlanmadı | Kural değişikliklerini önizleyebilir, filtre profillerini karşılaştırabilir ve odak saatlerini planlayabilirsiniz. |
+| [3.0.0](CHANGELOG.md#unreleased) | [Canlıda](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health) · GitHub sürümü henüz yok | Kural değişikliklerini önizleyebilir, filtre profillerini karşılaştırabilir ve odak saatlerini planlayabilirsiniz. |
 | [2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0) | 2026-07-07 | İkili DNS yanıtları için önbellek ve kişisel izin kuralları eklendi. KV’ye yazma sayısını azaltmak için sayaçlar toplu kaydedilmeye başladı. |
 | [1.0.0](https://github.com/hamzaciftci/unfiltered-hub/tree/v1.0.0) | 2026-02-15 | İlk sürümde alan adı filtreleme, uyarlanabilir DNS sağlayıcısı seçimi ve cihaz kurulum sihirbazı sunuldu. |
 

@@ -1,25 +1,42 @@
 <div align="center">
 
-<img src="assets/banner.svg" alt="UnfilteredHub — Self-hosted DNS-over-HTTPS on Cloudflare Workers" width="100%">
+<a href="https://unfilteredhub-doh.nobetci-eczane.workers.dev/?lang=en"><img src="assets/banner.svg" alt="UnfilteredHub — Self-hosted DNS-over-HTTPS on Cloudflare Workers" width="100%"></a>
 
 <br>
 
 [![CI](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml)
+[![Production health](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Funfilteredhub-doh.nobetci-eczane.workers.dev%2Fhealth&query=%24.status&label=production&color=086251)](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](tsconfig.json)
 [![Package](https://img.shields.io/github/package-json/v/hamzaciftci/unfiltered-hub/main?label=package&color=172d33)](package.json)
 [![GitHub Release](https://img.shields.io/github/v/release/hamzaciftci/unfiltered-hub?label=release&color=086251)](https://github.com/hamzaciftci/unfiltered-hub/releases/latest)
 [![MIT](https://img.shields.io/badge/license-MIT-086251)](LICENSE)
 
-**English** · [Türkçe](README.tr.md)
+**English** · [Türkçe](README.tr.md) · **[Live service](https://unfilteredhub-doh.nobetci-eczane.workers.dev/?lang=en)** · [Set up a device](https://unfilteredhub-doh.nobetci-eczane.workers.dev/setup?lang=en) · [DNS API](DOCS.md#dns-api)
 
-[Quick start](#quick-start) · [Devices](#connect-a-device) · [Features](#features) · [Architecture](#architecture) · [Tests](#tests) · [Deploy](#deployment) · [Docs](#documentation) · [CHANGELOG](#changelog)
+[Quick start](#quick-start) · [Devices](#connect-a-device) · [Features](#features) · [Architecture](#architecture) · [Tests](#tests) · [Deploy](#deployment) · [Security](#security-model) · [Docs](#documentation) · [CHANGELOG](#changelog)
 
 </div>
 
-**UnfilteredHub** is a personal DNS-over-HTTPS (DoH) proxy you run on Cloudflare Workers. Filter ad and tracker domains with the built-in list, then use the dashboard to see which rule blocked a site and preview an exception. Basic filtering works without a database.
+**UnfilteredHub** is a self-hosted DNS-over-HTTPS (DoH) proxy for Cloudflare Workers. It filters ad and tracker domains before a query leaves the Worker. The built-in list works without a database. On your own instance, you can check why a domain was blocked, preview an exception and see which subdomains it would affect.
 
-This guide covers [`main` (v3.0.0)](package.json). The latest GitHub release is [v2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0). [Compare versions](#changelog).
+In this local dashboard, the rule for `doubleclick.net` also blocks `ads.doubleclick.net`. The check runs against the current rules without sending a DNS query.
+
+![The rule inspector traces an ad subdomain to a built-in block on its parent domain](assets/rule-en.png)
+
+## Try the live service
+
+The [public Worker](https://unfilteredhub-doh.nobetci-eczane.workers.dev/?lang=en) runs [v3.0.0](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health), matching the [package on main](package.json). As of 16 December 2026, [v2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0) is the latest GitHub release.
+
+**DoH endpoint**
+
+```text
+https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query
+```
+
+[Run an example A query](https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query?name=example.com&type=A) · [Browse the filter list](https://unfilteredhub-doh.nobetci-eczane.workers.dev/blocklist?lang=en) · [Check the connection](https://unfilteredhub-doh.nobetci-eczane.workers.dev/whoami?lang=en)
+
+Before routing personal traffic through the public service, [review its providers and privacy settings](https://unfilteredhub-doh.nobetci-eczane.workers.dev/transparency?lang=en). The operator and upstream resolver can see queried names. Administration is disabled on this instance. [Deploy your own Worker](#deployment) to manage rules.
 
 ## Quick start
 
@@ -36,9 +53,9 @@ Open the URL printed by Wrangler. Check `/health` for `"status": "ok"` and `"ser
 
 ## Connect a device
 
-Open `/setup` on [your deployed HTTPS Worker](#deployment). Save your current DNS settings, choose a device or browser and check that the generated URL points to your Worker. The screenshot shows a local example.
+Open [device setup](https://unfilteredhub-doh.nobetci-eczane.workers.dev/setup?lang=en) or visit `/setup` on [your own Worker](#deployment). Save your current DNS settings, select your device and check the hostname before applying the configuration.
 
-![UnfilteredHub device setup running locally with an example hostname](assets/setup-en.png)
+![Device setup with Android selected and the public Worker hostname](assets/setup-en.png)
 
 - **Apple** · Review the unsigned `.mobileconfig` before installing. Remove the profile to restore the previous configuration.
 - **Android** · Use an app that accepts a custom DoH URL, such as Intra. The Android Private DNS hostname field expects DoT. This Worker serves HTTPS. The JSON export and DNS Stamp describe the same filtered endpoint.
@@ -96,6 +113,18 @@ This compares with an empty list and reports sizes and skipped entries. For a di
 
 The [TypeScript Worker](src/index.ts) checks the policy **before** reading from the Cloudflare Cache API. A blocked domain never reaches an upstream resolver.
 
+### Technology stack
+
+| Layer | Technology |
+|---|---|
+| Runtime | TypeScript in strict mode on Cloudflare Workers, deployed with Wrangler |
+| DNS | RFC 8484 wire messages, JSON queries and Cloudflare Cache API |
+| Optional storage | Workers KV for snapshots and counters, SQLite-backed Durable Objects for coordinated writes |
+| Interface | Server-rendered HTML, CSS, browser JavaScript and `qrcode-generator` |
+| Verification | Vitest, Miniflare, Playwright and GitHub Actions |
+
+### DNS request path
+
 ```mermaid
 flowchart TD
     A["Device · DNS over HTTPS"] --> B["Worker · Validate query and check limits"]
@@ -151,6 +180,8 @@ npm run test:browser
 
 ## Deployment
 
+GitHub Actions runs CI only. Publishing is a separate Wrangler step. Start with a unique Worker name and a test deployment. On an existing service, preserve the active bindings, secrets and migration history before you deploy.
+
 Confirm the target account, bindings and budget in [wrangler.toml](wrangler.toml) and review the [security model](#security-model), [free tier budget](#cloudflare-free-tier-budget) and [production checklist](PRODUCTION_CHECKLIST.md). Only run the following when you intend to publish to that account.
 
 ```bash
@@ -167,7 +198,7 @@ DoH encrypts the device-to-Worker and Worker-to-provider links. Cloudflare and t
 
 - The application keeps aggregate counters without a per-query history. The checked-in configuration disables Worker logs and traces. Account settings, external proxies, upstream logging and client history need separate review. Enable `PUBLIC_STATS="true"` only if you want to share daily totals.
 - Set a strong random `ADMIN_KEY` through `npx wrangler secret put ADMIN_KEY`. For local development, copy `.dev.vars.example` to the ignored `.dev.vars`. Never put the key in a URL or tracked file. Missing, short (under 16 characters) or known weak keys disable admin access.
-- The dashboard keeps the key in page memory, sends `X-API-Key`, and signs out on refresh or 15 minutes of inactivity. `ADMIN_ALLOWED_IPS` optionally restricts access. HMAC clients must use the current timestamp, nonce and body-bound signature format in [DOCS.md](DOCS.md). Replay checks are local to a Worker instance.
+- The dashboard keeps the key in page memory, sends `X-API-Key`, and signs out on refresh or 15 minutes of inactivity. `ADMIN_ALLOWED_IPS` optionally restricts access. HMAC clients must use the current timestamp, nonce and body-bound signature format in [DOCS.md](DOCS.md#admin-api). Replay checks are local to a Worker instance.
 - DNS limits use bounded, per-isolate memory. The policy checks dangerous query types and suspicious labels, including high-entropy names. The default cap is 200 requests per minute per IP. Excessive or repeatedly suspicious traffic can trigger a five-minute block. HTTP 429 includes `Retry-After`. Admin reads, writes and failed attempts have separate limits.
 
 ## Cloudflare free tier budget
@@ -188,7 +219,7 @@ Allow for [Workers limits](https://developers.cloudflare.com/workers/platform/li
 
 | Version | Status or date | Highlights |
 |---|---|---|
-| [3.0.0](CHANGELOG.md#unreleased) | Unreleased | Preview rule changes, compare filter profiles and schedule focus hours. |
+| [3.0.0](CHANGELOG.md#unreleased) | [Live](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health) · No GitHub release yet | Preview rule changes, compare filter profiles and schedule focus hours. |
 | [2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0) | 2026-07-07 | Cache binary DNS responses, add personal allow rules and batch statistics to reduce KV writes. |
 | [1.0.0](https://github.com/hamzaciftci/unfiltered-hub/tree/v1.0.0) | 2026-02-15 | Initial DoH proxy with domain filtering, adaptive resolver selection and a device setup wizard. |
 
