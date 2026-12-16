@@ -14,7 +14,7 @@ The project's response targets are an initial reply within 48 hours, an update w
 
 ## What the Worker protects
 
-Before routing personal DNS traffic through the public Worker, review its [resolver and privacy settings](https://dns.unfilteredhub.workers.dev/transparency?lang=en). The operator can see the names you query. The page cannot verify account-level logging or upstream retention. Administration is disabled on this instance. Never enter a key on the public sign-in page or point an authenticated import at it.
+Before routing personal DNS traffic through the public Worker, review its [resolver and privacy settings](https://dns.unfilteredhub.workers.dev/transparency?lang=en). The operator can see the names you query. The page cannot verify account-level logging or upstream retention. Only the operator signs in to this instance’s dashboard. Never enter your own Worker’s key on its sign-in page or point an authenticated import at it.
 
 | Boundary | Behavior and limits |
 | --- | --- |
@@ -44,7 +44,7 @@ Before routing personal DNS traffic through the public Worker, review its [resol
 
 ### Gizlilik ve işletim
 
-Kişisel DNS trafiğinizi genel sunucuya yönlendirmeden önce [sağlayıcı ve gizlilik ayarlarını](https://dns.unfilteredhub.workers.dev/transparency?lang=tr) inceleyin. Sunucu işletmecisi sorguladığınız alan adlarını görebilir. Bu sayfa hesap düzeyindeki günlükleri veya sağlayıcıların veri saklama sürelerini doğrulayamaz. Genel sunucuda yönetim kapalıdır. Bu sunucuya panelden veya içe aktarma aracıyla anahtar göndermeyin.
+Kişisel DNS trafiğinizi genel sunucuya yönlendirmeden önce [sağlayıcı ve gizlilik ayarlarını](https://dns.unfilteredhub.workers.dev/transparency?lang=tr) inceleyin. Sunucu işletmecisi sorguladığınız alan adlarını görebilir. Bu sayfa hesap düzeyindeki günlükleri veya sağlayıcıların veri saklama sürelerini doğrulayamaz. Genel sunucunun paneline yalnızca işletmeci giriş yapar. Kendi Worker’ınızın anahtarını bu sunucuya panelden veya içe aktarma aracıyla göndermeyin.
 
 - İstemci ve üst sağlayıcı bağlantılarında HTTPS kullanın. Cloudflare ve seçilen sağlayıcı DNS verilerini işleyebilir. GET adreslerinde sorgu görülebilir. Sayaçlar alan adı veya IP içermez. Önbellek, KV kuralları ve platform günlüklerini ayrıca inceleyin. Varsayılan yapılandırmada çağrı günlükleri, izler ve herkese açık istatistikler kapalıdır.
 - Kurulum, profil, DNS, tanılama, yerleşik liste ve giriş sayfası herkese açıktır. Yönetim verileri için `X-API-Key` veya [v3 HMAC imzası](DOCS.md#admin-api) gerekir. Eski imzalar geçersizdir. Tekrar ve hız kontrolleri Worker örneğiyle sınırlıdır. `ADMIN_ALLOWED_IPS` ek kısıtlama sağlar.

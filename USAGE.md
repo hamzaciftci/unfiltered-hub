@@ -30,7 +30,7 @@ Open the [public connection check](https://dns.unfilteredhub.workers.dev/whoami?
 
 ## Fix a false positive
 
-Administration is disabled on the public Worker. The rule, profile and import instructions below apply only to [your own deployment](DOCS.md#storage-and-publication).
+Only the operator can sign in to the public Worker’s dashboard. The rule, profile and import instructions below apply to [your own deployment](DOCS.md#storage-and-publication). To turn the dashboard on, follow the [admin dashboard steps](README.md#admin-dashboard).
 
 1. Sign in at `/admin/dashboard?lang=en` on your own trusted origin. Reloading the page or leaving it idle for 15 minutes clears the key.
 2. In **Rule check**, enter the affected hostname, such as `img.shop.example`. The result identifies a matching parent without sending an upstream query.
@@ -107,7 +107,7 @@ Sıkı sağlayıcı seçimi yalnızca Quad9 ile sınırlandırılmışsa sayfa J
 
 ## 3. Yanlış engeli düzeltin
 
-Genel sunucuda yönetim kapalıdır. Kural, profil ve içe aktarma işlemleri için yalnızca kendi Worker’ınızda `/admin/dashboard?lang=tr` sayfasını açın. Anahtarı giriş ekranına yazın. Anahtar sayfa belleğinde tutulur. Tarayıcı sayfasını yeniden yüklemek veya 15 dakika işlem yapmamak oturumu kapatır.
+Genel sunucunun paneline yalnızca işletmeci giriş yapabilir. Kural, profil ve içe aktarma işlemleri için kendi Worker’ınızda `/admin/dashboard?lang=tr` sayfasını açın. Paneli etkinleştirmek için [README’deki adımları](README.tr.md#yönetim-paneli) izleyin. Anahtarı giriş ekranına yazın. Anahtar sayfa belleğinde tutulur. Tarayıcı sayfasını yeniden yüklemek veya 15 dakika işlem yapmamak oturumu kapatır.
 
 Örneğin `img.shop.example` açılmıyorsa şu yolu izleyin.
 

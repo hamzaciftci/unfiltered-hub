@@ -14,7 +14,7 @@
 
 [English](README.md) · **Türkçe** · **[Canlı site](https://dns.unfilteredhub.workers.dev/?lang=tr)** · [Cihaz kurulumu](https://dns.unfilteredhub.workers.dev/setup?lang=tr) · [DNS API](DOCS.md#dns-yolu)
 
-[Önce deneyin](#canlı-hizmeti-deneyin) · [Kurulum](#hızlı-başlangıç) · [Diğer cihazlar](#cihaz-bağlama) · [Kullanım](#günlük-kullanım) · [Kendi sunucunuz](#kendi-sunucunuzu-kurun)
+[Önce deneyin](#canlı-hizmeti-deneyin) · [Kurulum](#hızlı-başlangıç) · [Diğer cihazlar](#cihaz-bağlama) · [Kullanım](#günlük-kullanım) · [Kendi sunucunuz](#kendi-sunucunuzu-kurun) · [Yönetim paneli](#yönetim-paneli)
 
 [Özellikler](#özellikler) · [Mimari](#mimari) · [Testler](#testler) · [Dağıtım](#dağıtım) · [Güvenlik](#güvenlik-modeli) · [Belgeler](#belgeler) · [CHANGELOG](#changelog)
 
@@ -87,7 +87,7 @@ Kurulumdan sonra UnfilteredHub sayfasını açık tutmanız gerekmez. Tarayıcı
 
 ## Kendi sunucunuzu kurun
 
-Hazır hizmette yönetim kapalıdır. Kendi izin listenizi oluşturmak veya odak saatleri belirlemek istiyorsanız projeyi kendi Cloudflare hesabınızda çalıştırın. Tüm cihazlarınız aynı sunucu adresini kullanıyorsa etkin profil ortaktır.
+Hazır hizmetin yönetim paneli yalnızca işletmeciye açıktır ve kuralları tüm kullanıcılar için ortaktır. Kendi izin listenizi oluşturmak veya odak saatleri belirlemek istiyorsanız projeyi kendi Cloudflare hesabınızda çalıştırın. Tüm cihazlarınız aynı sunucu adresini kullanıyorsa etkin profil ortaktır.
 
 ### Önce bilgisayarınızda çalıştırın
 
@@ -104,13 +104,65 @@ Wrangler’ın gösterdiği adresi açın. `/health` yanıtında `"status": "ok"
 
 ### Kendi kurallarınızı kullanın
 
-1. [Dağıtım adımlarıyla](#dağıtım) projeyi kendi Cloudflare hesabınızda yayımlayın. Yerleşik filtre için veritabanı gerekmez. Kişisel kuralları kaydetmek için [depolama bağlantılarını](#depolama-ve-kural-yönetimi) yapılandırın ve [yönetici anahtarı oluşturun](#güvenlik-modeli).
+1. [Dağıtım adımlarıyla](#dağıtım) projeyi kendi Cloudflare hesabınızda yayımlayın. Yerleşik filtre için veritabanı gerekmez. Kişisel kuralları kaydetmek için [depolama bağlantılarını](#depolama-ve-kural-yönetimi) yapılandırın ve [yönetim panelini etkinleştirin](#paneli-etkinleştirin).
 2. Kendi sunucunuzda `/admin/dashboard?lang=tr` adresini açın. **Kural denetimi** bölümüne `ads.doubleclick.net` yazıp **Kararı göster** düğmesine basın. Panel, DNS sağlayıcısına sorgu göndermeden hangi üst alanın eşleştiğini gösterir.
 3. Bir istisna gerekiyorsa yalnızca gereken alt alan için izni önizleyin. Önceki ve yeni kararı karşılaştırıp kaydedin. Cihaz kurulumundaki hazır adresi kendi Worker adresinizle değiştirin.
 
 ![Kural denetimi, alt alanı engelleyen üst alanı ve yerleşik listeyi gösteriyor](assets/rule-tr.png)
 
 [Canlı sayfa](https://dns.unfilteredhub.workers.dev/?lang=tr) ve DNS hizmeti aynı Cloudflare Worker üzerinde çalışır. [Ana sayfa](src/landing.ts), [ortak tasarım](src/ui.ts) ve [sayfaları yönlendiren kod](src/index.ts) bu depodadır. [16 Aralık 2026’da yayımlanan v3.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v3.0.0) sürümünü [canlı sunucuyla](https://dns.unfilteredhub.workers.dev/health) ve [paketle](package.json) karşılaştırabilirsiniz.
+
+## Yönetim paneli
+
+Panelde günlük sayaçları izler, bir alan adının neden engellendiğini görür, kişisel izin ve engel ekler, profilleri ve odak saatlerini yönetirsiniz. Hazır hizmetin paneli yalnızca işletmeciye açıktır. Kendi kurallarınız için [kendi sunucunuzu kurun](#kendi-sunucunuzu-kurun) ve aşağıdaki adımları kendi Worker adresinizde uygulayın. Kendi anahtarınızı başka birinin sunucusundaki giriş ekranına yazmayın.
+
+### Paneli etkinleştirin
+
+`ADMIN_KEY` adlı bir Secret tanımlanana kadar panel kapalıdır. Giriş ekranı görünse de yönetim istekleri HTTP 503 döndürür.
+
+1. Parola yöneticinizde rastgele bir değer üretin. 64 onaltılık karakter (32 bayt) önerilir. Uygulama 16 karakterden kısa ve bilinen zayıf değerleri reddeder.
+2. Cloudflare panelinde **Workers & Pages → Worker’ınız → Settings → Variables and Secrets → Add** yolunu izleyin. Türü **Secret**, adı `ADMIN_KEY` olarak seçin. Değeri yapıştırıp **Deploy** düğmesine basın. Komut satırında `npx wrangler secret put ADMIN_KEY` aynı işi yapar.
+3. Anahtar göndermeden `https://<worker-adresiniz>/admin/stats` adresini açın. **401** yanıtı panelin açıldığını gösterir. **503** görürseniz anahtar eksik veya zayıftır.
+
+Secret eklemek kodu değiştirmeden yeni bir Worker sürümü yayımlar. DNS sorguları kesilmez. Anahtar Cloudflare’da şifreli saklanır. Repoya, `wrangler.toml` dosyasına veya bir URL’ye yazmayın.
+
+### Oturum açın
+
+`https://<worker-adresiniz>/admin/dashboard?lang=tr` adresini açın. Anahtarı **Yönetici anahtarı** alanına yapıştırıp **Oturum aç** düğmesine basın. Anahtar yalnızca sayfanın belleğinde kalır ve her istekte `X-API-Key` başlığıyla gönderilir. Sayfayı yenilediğinizde, 15 dakika işlem yapmadığınızda veya **Çıkış** düğmesine bastığınızda silinir. Verileri güncellemek için tarayıcıyı yenilemek yerine paneldeki **Yenile** düğmesini kullanın.
+
+### Bölümler
+
+| Bölüm | Ne işe yarar? | Örnek |
+|---|---|---|
+| **Özet** | Bugünkü UTC toplamlarını, son 7 günü ve KV durumunu gösterir. Toplamlar sorgu, engel, önbellek isabeti ve hata oranını kapsar. | Sayaçlar yaklaşıktır. Toplu yazıldıkları için birkaç dakika gecikebilir. |
+| **Kural denetimi** | Bir alan adının neden engellendiğini veya izinli olduğunu DNS sorgusu göndermeden açıklar. Kişisel izin ve engel önizlemesi de bu bölümdedir. | `ads.doubleclick.net` → Engelli · Yerleşik liste · `doubleclick.net` |
+| **Listeler** | Kişisel engelleri, kişisel izinleri ve içe aktarılan alanları sayfa sayfa gösterir. | Satırdaki **Kaldır** veya **İzin ver** düğmesi önizleme formunu doldurur. |
+| **Profiller ve odak** | Dengeli, Sıkı ve Özel profilleri örnek alanlarla karşılaştırır. Odak saatlerini planlar. | Sıkı profilde `criteo.com` engellenir. |
+
+### Değişiklikleri güvenle uygulayın
+
+1. **Etkisini önizle** veya **Karşılaştır** düğmesine basın. Önizleme hiçbir şeyi kaydetmez.
+2. **Şimdi** ve **Öneri** sütunlarını karşılaştırın. Kural, hedef alanla birlikte tüm alt alanlarını kapsar.
+3. Sonuç doğruysa **Onayla ve uygula** düğmesine basın. Değişiklik bu sunucuyu kullanan tüm cihazları etkiler. KV yayılımı ve cihaz önbellekleri nedeniyle sonucun görünmesi birkaç dakika sürebilir.
+4. Gerekirse **Son değişikliği geri al** ile önceki ayarları yeni bir sürüm olarak geri yükleyin.
+
+Kural, profil, odak ve içe aktarma ayrıntıları [kullanım kılavuzunda](USAGE.md#3-yanlış-engeli-düzeltin) yer alır.
+
+### Hata yanıtları
+
+| Yanıt | Anlamı ve yapılacak iş |
+|---|---|
+| 401 | Anahtar yanlış veya eksik. Tahminle tekrar denemeyin. Art arda 10 hatalı deneme beş dakikalık kilit getirir. |
+| 403 | `ADMIN_ALLOWED_IPS` tanımlıysa IP adresiniz listede değildir. |
+| 409 | Kurallar başka bir oturumda değişti. **Yenile** düğmesine basıp tekrar önizleyin. |
+| 429 | İstek sınırına ulaşıldı. Bir süre bekleyin. |
+| 503 | `ADMIN_KEY` eksik veya zayıftır ya da işlemin gerektirdiği depolama bağlantısı yoktur. |
+
+### Ek koruma, anahtar yenileme ve kapatma
+
+- **Cloudflare Access isteğe bağlıdır.** Worker’ınız Cloudflare’daki kendi alan adınızda çalışıyorsa yalnızca `/admin` ve alt yollarını kapsayan bir self-hosted Access uygulaması ekleyebilirsiniz. Gizli pencerede hem `/admin/dashboard` hem de `/admin/stats` için erişimin engellendiğini doğrulayın. Worker’ın tamamını Access arkasına almayın. DNS istemcileri giriş sayfasını geçemez ve hizmet kesilir. [Cloudflare’ın belgesine](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) göre yola sınırlı uygulama hesapta etkin bir alan adı gerektirir. Yalnızca workers.dev adresi olan kurulumlarda güçlü anahtar, hatalı giriş kilidi ve isteğe bağlı `ADMIN_ALLOWED_IPS` kullanılır.
+- **Anahtar sızarsa** aynı adla yeni bir değer tanımlayıp Deploy edin. Eski anahtar yeni sürümle geçersiz olur. Ardından istenmeyen kuralları **Listeler** bölümünden kaldırın.
+- **Paneli kapatmak için** `ADMIN_KEY` Secret’ını silip Deploy edin. Yönetim istekleri yeniden 503 döndürür. DNS hizmeti etkilenmez.
 
 ## Özellikler
 
@@ -261,7 +313,7 @@ DoH, cihaz ile Worker ve Worker ile sağlayıcı arasındaki bağlantıları şi
 
 ## Belgeler
 
-- **Kullanım** · [Cihaz kurulumu ve sorun giderme](USAGE.md#kullanım-kılavuzu) · [Yayın kontrol listesi](PRODUCTION_CHECKLIST.md)
+- **Kullanım** · [Cihaz kurulumu ve sorun giderme](USAGE.md#kullanım-kılavuzu) · [Yönetim paneli](#yönetim-paneli) · [Yayın kontrol listesi](PRODUCTION_CHECKLIST.md)
 - **Entegrasyon** · [DNS API](DOCS.md#dns-yolu) · [Yönetim API’si](DOCS.md#uç-noktalar) · [Teknik kılavuz](DOCS.md#teknik-kılavuz)
 - **Katkı** · [Katkı kılavuzu](CONTRIBUTING.md#katkı-rehberi) · [Güvenlik bildirimi](SECURITY.md#güvenlik-açığı-bildirme)
 
@@ -278,6 +330,9 @@ DoH, cihaz ile Worker ve Worker ile sağlayıcı arasındaki bağlantıları şi
 ### Henüz yayımlanmayan değişiklikler
 
 [v3.0.0](#v300) sonrasında cihaz kurulum rehberleri ve genel hizmet bağlantıları güncellendi. Ayrıntılı sürüm geçmişi artık her iki README’de yer alıyor.
+
+- **Yönetim paneli rehberi.** Paneli etkinleştirme, oturum açma, bölümler, güvenli değişiklik akışı ve hata yanıtları artık [tek bölümde](#yönetim-paneli) anlatılıyor.
+- **Genel hizmette yönetim açıldı.** 16 Aralık 2026’da genel Worker’a `ADMIN_KEY` Secret’ı eklendi. Panel yalnızca işletmeciye açık. Worker kodu ve DNS davranışı değişmedi. Hazır hizmet kullanıcılarının bir şey yapması gerekmez.
 
 ### v3.0.0
 
