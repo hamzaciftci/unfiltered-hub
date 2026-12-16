@@ -14,31 +14,82 @@
 
 [English](README.md) · **Türkçe** · **[Canlı site](https://unfilteredhub-doh.nobetci-eczane.workers.dev/?lang=tr)** · [Cihaz kurulumu](https://unfilteredhub-doh.nobetci-eczane.workers.dev/setup?lang=tr) · [DNS API](DOCS.md#dns-yolu)
 
-[Başlangıç](#hızlı-başlangıç) · [Cihazlar](#cihaz-bağlama) · [Özellikler](#özellikler) · [Mimari](#mimari) · [Testler](#testler) · [Dağıtım](#dağıtım) · [Güvenlik](#güvenlik-modeli) · [Belgeler](#belgeler) · [CHANGELOG](#changelog)
+[Önce deneyin](#canlı-hizmeti-deneyin) · [Kurulum](#hızlı-başlangıç) · [Diğer cihazlar](#cihaz-bağlama) · [Kullanım](#günlük-kullanım) · [Kendi sunucunuz](#kendi-sunucunuzu-kurun)
+
+[Özellikler](#özellikler) · [Mimari](#mimari) · [Testler](#testler) · [Dağıtım](#dağıtım) · [Güvenlik](#güvenlik-modeli) · [Belgeler](#belgeler) · [CHANGELOG](#changelog)
 
 </div>
 
-**UnfilteredHub**, kendi Cloudflare hesabınızda çalıştırabileceğiniz bir DNS-over-HTTPS (DoH) vekilidir. Worker, sorguyu DNS sağlayıcısına göndermeden önce reklam ve izleyici alan adlarını filtreler. Yerleşik liste için veritabanı gerekmez. Kendi sunucunuzda bir engelin nedenini görebilir ve ekleyeceğiniz istisnanın hangi alt alanları etkileyeceğini önceden inceleyebilirsiniz.
+# UnfilteredHub ne işe yarar?
 
-Bu yerel panel örneğinde `doubleclick.net` kuralı, `ads.doubleclick.net` alt alanını da engelliyor. Panel, DNS sorgusu göndermeden geçerli kuralları denetliyor.
+**UnfilteredHub, internette gezinirken bilinen reklam ve takip adreslerine yapılan bağlantıları azaltır.** Hazır hizmeti tarayıcınızda kullanmak için hesap açmanız, kod indirmeniz veya sunucu kurmanız gerekmez.
 
-![Kural denetimi, alt alanı engelleyen üst alanı ve yerleşik listeyi gösteriyor](assets/rule-tr.png)
+Bir haber sitesi açtığınızı düşünün. Tarayıcınız hem haberi hem de başka bir şirketin sunduğu reklamı yüklemek isteyebilir. Bunun için önce her iki sunucunun IP adresini öğrenmesi gerekir. Alan adlarını IP adreslerine çeviren sisteme **DNS** denir.
+
+UnfilteredHub, haber sitesinin adresini verir. Reklam sunucusu engel listesindeyse onun adresini vermez. Böylece haberi okuyabilir, ayrı bir sunucudan gelen o reklamın yüklenmesini önleyebilirsiniz.
+
+## Size ne kazandırır?
+
+- **Daha az takip isteği.** Listedeki bir takip sunucusuna bağlantı kurulmadan önce isteği durdurur. Bu sayede bazı reklamlar ve izleme kodları hiç yüklenmez.
+- **Şifreli adres sorguları.** Tarayıcınız veya uygulamanız, alan adlarını UnfilteredHub’a HTTPS üzerinden şifreleyerek sorar. Bu yönteme DNS-over-HTTPS (DoH) denir.
+- **Kendi kurulumunuzda kontrol.** Bir uygulama çalışmazsa hangi kuralın engel olduğunu görebilir, tüm filtreyi kapatmadan yalnızca gereken adrese izin verebilirsiniz.
+
+Filtre yalnızca bu hizmete gönderilen DNS sorgularına uygulanır. Reklam ve asıl içerik aynı alan adından geliyorsa ikisini ayıramaz. Örneğin YouTube’daki video reklamlarının tamamını engellemez. IP adresinizi gizlemez.
 
 ## Canlı hizmeti deneyin
 
-[Canlı Worker](https://unfilteredhub-doh.nobetci-eczane.workers.dev/?lang=tr) ile [main dalındaki paket](package.json) [v3.0.0](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health) sürümünde. [GitHub sürümü](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v3.0.0) 16 Aralık 2026’da yayımlandı.
+**Ayarlarınızı değiştirmeden** aşağıdaki iki bağlantıyı açın. Tarayıcıda kısa bir metin yanıtı (JSON) göreceksiniz.
 
-**DoH adresi**
+| Deneme | Yanıtı nasıl okursunuz? |
+|---|---|
+| [İzin verilen alan adı · example.com](https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query?name=example.com&type=A) | `"Status":0` ve `Answer` bölümündeki IP adresleri, sorgunun başarılı olduğunu gösterir. |
+| [Engellenen alan adı · ads.doubleclick.net](https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query?name=ads.doubleclick.net&type=A) | `"Status":3` ile birlikte `Blocked by UnfilteredHub` yazıyorsa adresi filtre engellemiştir. Bu bağlantı reklam sitesini açmaz. |
+
+Bu bağlantılar yalnızca örnek sorgu gönderir. Filtreyi günlük kullanımda etkinleştirmek için aşağıdaki kurulumu yapın.
+
+## Hızlı başlangıç
+
+**Bilgisayarda önce tek bir tarayıcıda deneyebilirsiniz.** Bu şekilde telefonunuzun ve diğer uygulamalarınızın ayarları değişmez. Hazır hizmeti seçerseniz işletmeci, Cloudflare ve DNS sağlayıcısı sorguladığınız alan adlarını görebilir. Önce [gizlilik ve sağlayıcı bilgilerini inceleyin](https://unfilteredhub-doh.nobetci-eczane.workers.dev/transparency?lang=tr).
+
+**Kopyalayacağınız DNS adresi**
 
 ```text
 https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query
 ```
 
-[Örnek A sorgusu gönderin](https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query?name=example.com&type=A) · [Filtre listesini inceleyin](https://unfilteredhub-doh.nobetci-eczane.workers.dev/blocklist?lang=tr) · [Bağlantıyı sınayın](https://unfilteredhub-doh.nobetci-eczane.workers.dev/whoami?lang=tr)
+1. Chrome’da **Ayarlar → Gizlilik ve güvenlik → Güvenlik** bölümünü açın. Mevcut DNS ayarınızı not edin.
+2. **Güvenli DNS kullan** seçeneğini açın ve sağlayıcı listesinden özel sağlayıcıyı seçin.
+3. Yukarıdaki adresi `https://` ile başlayıp `/dns-query` ile bitecek şekilde yapıştırın. Ana sayfanın `?lang=tr` içeren adresi bu alanda kullanılmaz.
+4. [Bağlantı sayfasında](https://unfilteredhub-doh.nobetci-eczane.workers.dev/whoami?lang=tr) **Bağlantıyı test et** düğmesine basın. [Sonuçları nasıl okuyacağınızı](#günlük-kullanım) aşağıda bulabilirsiniz.
 
-Kişisel DNS trafiğinizi yönlendirmeden önce [sağlayıcıları ve gizlilik ayarlarını inceleyin](https://unfilteredhub-doh.nobetci-eczane.workers.dev/transparency?lang=tr). Hizmetin işletmecisi ve üst DNS sağlayıcısı sorguladığınız adları görebilir. Bu sunucuda yönetim kapalıdır. Kuralları yönetmek için [kendi Worker’ınızı yayımlayın](#dağıtım).
+Ayar görünmüyorsa cihazınız bir kurum veya ebeveyn tarafından yönetiliyor olabilir. [Chrome’un resmi kılavuzu](https://support.google.com/chrome/answer/10468685?co=GENIE.Platform%3DDesktop&hl=tr)
 
-## Hızlı başlangıç
+## Cihaz bağlama
+
+[Cihaz kurulumunu açın](https://unfilteredhub-doh.nobetci-eczane.workers.dev/setup?lang=tr), cihazınızı seçin ve **Ayarları önizle** düğmesine basın. Hazır hizmet için sunucu adını olduğu gibi bırakın. Kendi sunucunuzu kurduysanız onun alan adını girin. Önizleme ve QR kodu cihazın ayarlarını kendiliğinden değiştirmez.
+
+![Android seçiliyken canlı Worker adresini gösteren kurulum ekranı](assets/setup-tr.png)
+
+| Cihaz veya tarayıcı | Nasıl kurulur? |
+|---|---|
+| **Android** | Intra gibi özel DoH adresi kabul eden bir uygulamada özel sunucuyu seçin. Tam DNS adresini yapıştırıp etkinleştirin. Android’in **Özel DNS** alanı DoT sunucu adı bekler ve bu HTTPS adresini kabul etmez. JSON ve DNS Stamp seçenekleri aynı filtreli adresi kullanır. |
+| **iPhone ve iPad** | Kurulum ekranından Apple profilini indirin. **Ayarlar → İndirilen Profil** bölümünde sunucu adını kontrol edin. Profil imzasızdır ve tüm ağlarda DNS ayarını değiştirir. Yalnızca güveniyorsanız yükleyin. [Apple’ın yönergeleri](https://support.apple.com/en-us/102400) |
+| **Mac** | Apple profilini indirin. **Sistem Ayarları → Aygıt Yönetimi** bölümünde aynı kontrolleri yaparak yükleyin. |
+| **Edge ve Firefox** | Edge ayarlarında **Güvenli DNS** ifadesini arayın. Firefox’ta **Gizlilik ve Güvenlik → HTTPS üzerinden DNS** bölümünü açın. Özel sağlayıcıyı seçip tam DNS adresini girin. Windows’ta da bu yöntem yalnızca seçtiğiniz tarayıcıyı etkiler. |
+
+## Günlük kullanım
+
+Kurulumdan sonra UnfilteredHub sayfasını açık tutmanız gerekmez. Tarayıcınızı her zamanki gibi kullanın. [Yerleşik listede](https://unfilteredhub-doh.nobetci-eczane.workers.dev/blocklist?lang=tr) bir alan adını arayabilir veya listeyi indirebilirsiniz.
+
+- **Test sonucu.** “Erişildi · HTTP 200” sunucuya ulaşıldığını, “Geçerli A kaydı” ise `example.com` için adres alındığını gösterir. Sayfa diğer uygulamaların DNS ayarlarını göremediği için “Cihazın DNS yolu” alanında “Doğrulanamadı” yazabilir.
+- **Bir site açılmıyorsa** önceki DNS sağlayıcınıza dönüp aynı siteyi tekrar deneyin. Hazır hizmette herkes aynı filtreyi kullanır. Size özel istisnalar için [kendi sunucunuzu kurabilirsiniz](#kendi-sunucunuzu-kurun).
+- **Kullanmayı bırakmak için** tarayıcıda önceki sağlayıcınızı geri seçin, Android’de DoH uygulamasını devre dışı bırakın veya Apple cihazınızda UnfilteredHub profilini kaldırın. [Sorun giderme rehberi](USAGE.md#sorun-giderme)
+
+## Kendi sunucunuzu kurun
+
+Hazır hizmette yönetim kapalıdır. Kendi izin listenizi oluşturmak veya odak saatleri belirlemek istiyorsanız projeyi kendi Cloudflare hesabınızda çalıştırın. Tüm cihazlarınız aynı sunucu adresini kullanıyorsa etkin profil ortaktır.
+
+### Önce bilgisayarınızda çalıştırın
 
 Node.js `^22.19.0 || >=24.0.0` ve npm 10 veya üstünü kullanın. Yerel kontroller için Cloudflare hesabı gerekmez.
 
@@ -51,16 +102,15 @@ npm run dev
 
 Wrangler’ın gösterdiği adresi açın. `/health` yanıtında `"status": "ok"` ve `"service": "unfilteredhub-doh"` değerlerini arayın. Bu kontrol DNS sağlayıcısına bağlanmadan HTTP işleyicisini sınar. `/whoami` üzerinden örnek bir sorgu gönderin. Geçerli yanıt yalnızca o sorguyu doğrular. Cihazınız günlük kullanımda başka bir DNS sunucusuna bağlanıyor olabilir.
 
-## Cihaz bağlama
+### Kendi kurallarınızı kullanın
 
-[Cihaz kurulumunu](https://unfilteredhub-doh.nobetci-eczane.workers.dev/setup?lang=tr) açın veya [kendi Worker’ınızda](#dağıtım) `/setup` sayfasına gidin. Önce mevcut DNS ayarlarınızı kaydedin. Cihazınızı seçin ve ayarları uygulamadan önce sunucu adını kontrol edin.
+1. [Dağıtım adımlarıyla](#dağıtım) projeyi kendi Cloudflare hesabınızda yayımlayın. Yerleşik filtre için veritabanı gerekmez. Kişisel kuralları kaydetmek için [depolama bağlantılarını](#depolama-ve-kural-yönetimi) yapılandırın ve [yönetici anahtarı oluşturun](#güvenlik-modeli).
+2. Kendi sunucunuzda `/admin/dashboard?lang=tr` adresini açın. **Kural denetimi** bölümüne `ads.doubleclick.net` yazıp **Kararı göster** düğmesine basın. Panel, DNS sağlayıcısına sorgu göndermeden hangi üst alanın eşleştiğini gösterir.
+3. Bir istisna gerekiyorsa yalnızca gereken alt alan için izni önizleyin. Önceki ve yeni kararı karşılaştırıp kaydedin. Cihaz kurulumundaki hazır adresi kendi Worker adresinizle değiştirin.
 
-![Android seçiliyken canlı Worker adresini gösteren kurulum ekranı](assets/setup-tr.png)
+![Kural denetimi, alt alanı engelleyen üst alanı ve yerleşik listeyi gösteriyor](assets/rule-tr.png)
 
-- **Apple** · İmzasız `.mobileconfig` profilini yüklemeden önce kontrol edin. Önceki ayara dönmek için profili kaldırın.
-- **Android** · Intra gibi özel DoH adresi kabul eden bir uygulama kullanın. Android’in Özel DNS alanı DoT sunucusu bekler. Worker HTTPS sunar. JSON yapılandırması ve DNS Stamp aynı filtreli adresi belirtir.
-- **Tarayıcılar ve Windows** · Chrome, Edge veya Firefox’ta özel Güvenli DNS sağlayıcısı seçin. Bu ayar yalnızca ilgili tarayıcıyı kapsar.
-- **QR kodu** · Kod yalnızca HTTPS adresini içerir. Taratmak DNS ayarlarını değiştirmez.
+[Canlı sayfa](https://unfilteredhub-doh.nobetci-eczane.workers.dev/?lang=tr) ve DNS hizmeti aynı Cloudflare Worker üzerinde çalışır. [Ana sayfa](src/landing.ts), [ortak tasarım](src/ui.ts) ve [sayfaları yönlendiren kod](src/index.ts) bu depodadır. [16 Aralık 2026’da yayımlanan v3.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v3.0.0) sürümünü [canlı sunucuyla](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health) ve [paketle](package.json) karşılaştırabilirsiniz.
 
 ## Özellikler
 

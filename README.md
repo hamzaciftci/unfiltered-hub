@@ -14,31 +14,82 @@
 
 **English** · [Türkçe](README.tr.md) · **[Live service](https://unfilteredhub-doh.nobetci-eczane.workers.dev/?lang=en)** · [Set up a device](https://unfilteredhub-doh.nobetci-eczane.workers.dev/setup?lang=en) · [DNS API](DOCS.md#dns-api)
 
-[Quick start](#quick-start) · [Devices](#connect-a-device) · [Features](#features) · [Architecture](#architecture) · [Tests](#tests) · [Deploy](#deployment) · [Security](#security-model) · [Docs](#documentation) · [CHANGELOG](#changelog)
+[Try it](#try-the-live-service) · [Quick start](#quick-start) · [Other devices](#connect-a-device) · [Everyday use](#everyday-use) · [Run your own server](#run-your-own-server)
+
+[Features](#features) · [Architecture](#architecture) · [Tests](#tests) · [Deploy](#deployment) · [Security](#security-model) · [Docs](#documentation) · [CHANGELOG](#changelog)
 
 </div>
 
-**UnfilteredHub** is a self-hosted DNS-over-HTTPS (DoH) proxy for Cloudflare Workers. It filters ad and tracker domains before a query leaves the Worker. The built-in list works without a database. On your own instance, you can check why a domain was blocked, preview an exception and see which subdomains it would affect.
+# What does UnfilteredHub do?
 
-In this local dashboard, the rule for `doubleclick.net` also blocks `ads.doubleclick.net`. The check runs against the current rules without sending a DNS query.
+**UnfilteredHub helps your browser make fewer connections to known advertising and tracking services.** You can use the public service without creating an account, downloading code or running a server.
 
-![The rule inspector traces an ad subdomain to a built-in block on its parent domain](assets/rule-en.png)
+Imagine opening a news article. Your browser might also try to load an ad from another company. First it needs the IP address of each server. The system that translates domain names into IP addresses is called **DNS**.
+
+UnfilteredHub returns the address of the news site. If the ad server is on the blocklist, it withholds that address. You can read the article without loading that particular ad.
+
+## What you gain
+
+- **Fewer requests to trackers.** Blocking a listed domain before your browser connects can prevent some ads and tracking scripts from loading at all.
+- **Encrypted lookups.** Your browser or app sends domain names to UnfilteredHub over an encrypted HTTPS connection. This is called DNS over HTTPS (DoH).
+- **Control on your own server.** If an app stops working, you can see which rule got in the way and allow just the name it needs while keeping the rest of the filter in place.
+
+Only DNS requests sent through this service are filtered. DNS cannot separate ads from content served by the same domain, so some ads, including YouTube video ads, may still appear. It does not hide your IP address.
 
 ## Try the live service
 
-The [public Worker](https://unfilteredhub-doh.nobetci-eczane.workers.dev/?lang=en) runs [v3.0.0](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health), matching the [package on main](package.json). The [GitHub release](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v3.0.0) was published on 16 December 2026.
+Open these two links **without changing any settings**. Your browser will show a short text response in JSON format.
 
-**DoH endpoint**
+| Try a lookup | How to read the result |
+|---|---|
+| [An ordinary domain · example.com](https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query?name=example.com&type=A) | `"Status":0` and IP addresses in `Answer` mean the name resolved. |
+| [A listed domain · ads.doubleclick.net](https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query?name=ads.doubleclick.net&type=A) | `"Status":3` together with `Blocked by UnfilteredHub` confirms a policy block. The link does not visit the ad server. |
+
+These links send sample queries only. Follow the steps below to turn on filtering for everyday browsing.
+
+## Quick start
+
+**Start with one browser on your computer.** Your phone and other apps will keep their current settings. On the public service, the operator, Cloudflare and the upstream DNS provider can see the names you look up. [Review the privacy settings and providers](https://unfilteredhub-doh.nobetci-eczane.workers.dev/transparency?lang=en) before you connect.
+
+**Copy this DNS address**
 
 ```text
 https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query
 ```
 
-[Run an example A query](https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query?name=example.com&type=A) · [Browse the filter list](https://unfilteredhub-doh.nobetci-eczane.workers.dev/blocklist?lang=en) · [Check the connection](https://unfilteredhub-doh.nobetci-eczane.workers.dev/whoami?lang=en)
+1. In Chrome, open **Settings → Privacy and security → Security**. Make a note of your current DNS setting.
+2. Turn on **Use secure DNS** and choose a custom provider from the list.
+3. Paste the complete address above, starting with `https://` and ending in `/dns-query`. The homepage address ending in `?lang=en` will not work here.
+4. Open the [connection page](https://unfilteredhub-doh.nobetci-eczane.workers.dev/whoami?lang=en) and select **Test connection**. See [how to read the results](#everyday-use) below.
 
-Before routing personal traffic through the public service, [review its providers and privacy settings](https://unfilteredhub-doh.nobetci-eczane.workers.dev/transparency?lang=en). The operator and upstream resolver can see queried names. Administration is disabled on this instance. [Deploy your own Worker](#deployment) to manage rules.
+A managed device or parental controls can make this setting unavailable. [Chrome’s official guide](https://support.google.com/chrome/answer/10468685?co=GENIE.Platform%3DDesktop&hl=en)
 
-## Quick start
+## Connect a device
+
+Open [device setup](https://unfilteredhub-doh.nobetci-eczane.workers.dev/setup?lang=en), choose your device and select **Preview settings**. Leave the hostname as shown for the public service, or enter the hostname of your own server. Neither the preview nor scanning the QR code changes your settings automatically.
+
+![Device setup with Android selected and the public Worker hostname](assets/setup-en.png)
+
+| Device or browser | How to connect |
+|---|---|
+| **Android** | In a DoH app such as Intra, select a custom server, paste the full DNS address and enable it. Android’s system **Private DNS** field expects a DoT hostname and cannot use this HTTPS URL. The JSON export and DNS Stamp use the same filtered address. |
+| **iPhone and iPad** | Download the Apple profile from the setup page. In **Settings → Profile Downloaded**, review the destination. The profile is unsigned and changes DNS across networks. Install it only if you trust the server. [Apple’s instructions](https://support.apple.com/en-us/102400) |
+| **Mac** | Download the Apple profile and make the same checks in **System Settings → Device Management** before installing. |
+| **Edge and Firefox** | Search Edge settings for **Secure DNS**. In Firefox, open **Privacy & Security → DNS over HTTPS**. Choose a custom provider and enter the full DNS address. These settings affect only the selected browser, including on Windows. |
+
+## Everyday use
+
+You can close the UnfilteredHub page after setup. Browse as usual. To check a domain, [search or download the built-in list](https://unfilteredhub-doh.nobetci-eczane.workers.dev/blocklist?lang=en).
+
+- **Read the test results.** “Reached · HTTP 200” means the page contacted the server. “Valid A record” means it received an address for `example.com`. “Device DNS path” may still say “Unverified” because the page cannot inspect DNS settings in other apps.
+- **If a site stops working**, switch back to your previous DNS provider and try the site again. Everyone on the public service shares the same filter. For personal exceptions, [run your own server](#run-your-own-server).
+- **To stop filtering**, restore your previous provider in the browser, disable the DoH app on Android or remove the UnfilteredHub profile on your Apple device. [Troubleshooting guide](USAGE.md#troubleshooting)
+
+## Run your own server
+
+Administration is disabled on the public service. To create your own allowlist or schedule focus hours, run the project in your own Cloudflare account. Devices using the same server address share one active profile.
+
+### Start locally
 
 Use Node.js `^22.19.0 || >=24.0.0` and npm 10 or later. The local checks do not need a Cloudflare account.
 
@@ -51,16 +102,15 @@ npm run dev
 
 Open the URL printed by Wrangler. Check `/health` for `"status": "ok"` and `"service": "unfilteredhub-doh"`. This tests the HTTP handler without contacting a DNS provider. Use `/whoami` to send an example query. A valid answer verifies that request alone. The device may still use another resolver for everyday traffic.
 
-## Connect a device
+### Use your own rules
 
-Open [device setup](https://unfilteredhub-doh.nobetci-eczane.workers.dev/setup?lang=en) or visit `/setup` on [your own Worker](#deployment). Save your current DNS settings, select your device and check the hostname before applying the configuration.
+1. [Deploy the project](#deployment) to your Cloudflare account. Built-in filtering works without a database. To save personal rules, [configure storage](#storage-and-rule-management) and [set an admin key](#security-model).
+2. Open `/admin/dashboard?lang=en` on your server. In **Rule check**, enter `ads.doubleclick.net` and select **Explain decision**. The dashboard shows which parent domain matched without sending a DNS query to a provider.
+3. If you need an exception, preview an allow rule for the narrowest useful subdomain. Compare the old and new decisions before saving. Replace the public address in your device settings with your own Worker address.
 
-![Device setup with Android selected and the public Worker hostname](assets/setup-en.png)
+![The rule inspector traces an ad subdomain to a built-in block on its parent domain](assets/rule-en.png)
 
-- **Apple** · Review the unsigned `.mobileconfig` before installing. Remove the profile to restore the previous configuration.
-- **Android** · Use an app that accepts a custom DoH URL, such as Intra. The Android Private DNS hostname field expects DoT. This Worker serves HTTPS. The JSON export and DNS Stamp describe the same filtered endpoint.
-- **Browsers and Windows** · Choose a custom secure DNS provider in Chrome, Edge or Firefox. This covers that browser only.
-- **QR** · The QR code contains the HTTPS endpoint only. Scanning it does not install DNS settings.
+The [live website](https://unfilteredhub-doh.nobetci-eczane.workers.dev/?lang=en) and DNS service run on the same Cloudflare Worker. This repository contains the [homepage](src/landing.ts), [shared layout](src/ui.ts) and [request routing](src/index.ts). Compare the [v3.0.0 release of 16 December 2026](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v3.0.0) with the [running service](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health) and [package](package.json).
 
 ## Features
 
