@@ -1,6 +1,6 @@
 {
   "name": "unfilteredhub-doh",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "description": "UnfilteredHub — Kendi DNS-over-HTTPS sunucun",
   "license": "MIT",
@@ -20,7 +20,7 @@
     "ad-blocking"
   ],
   "engines": {
-    "node": ">=22.0.0",
+    "node": "^22.19.0 || >=24.0.0",
     "npm": ">=10.0.0"
   },
   "scripts": {
@@ -30,12 +30,21 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "build": "wrangler deploy --dry-run --outdir dist",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm test && npm run build && npm run test:worker",
+    "test:worker": "node --test test/worker.mjs",
+    "test:browser": "playwright test test/browser.spec.mjs --workers=1 --reporter=line",
+    "import": "node --experimental-strip-types scripts/import-blocklist.ts"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20260903.1",
+    "@cloudflare/workers-types": "5.20261214.1",
+    "@playwright/test": "1.66.0",
+    "miniflare": "5.20261208.1",
     "typescript": "^5.7.0",
-    "vitest": "^4.1.9",
-    "wrangler": "^4.129.0"
-  }
+    "vitest": "5.1.2",
+    "wrangler": "4.173.1"
+  },
+  "dependencies": {
+    "qrcode-generator": "2.0.4"
+  },
+  "type": "module"
 }
