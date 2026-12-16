@@ -2,7 +2,7 @@
 
 [DNS API](#dns-api) · [Admin API](#admin-api) · [Storage](#storage-and-publication) · [Türkçe](#teknik-kılavuz) · [User guide](USAGE.md) · [Deployment](PRODUCTION_CHECKLIST.md)
 
-This reference covers [the Worker on `main`](src/index.ts). Check the [v3.0.0 release notes](CHANGELOG.md#v300) when comparing an instance with a GitHub release.
+This reference covers [the Worker on `main`](src/index.ts). Check the [v3.0.0 release notes](README.md#v300) when comparing an instance with a GitHub release.
 
 ## DNS API
 
@@ -100,7 +100,7 @@ For example, send this JSON body to `POST /admin/rules/preview`. Substitute the 
 
 ## Teknik kılavuz
 
-Cihaz kurulumu ve günlük kullanım için [USAGE.md](USAGE.md), hesap ve dağıtım kontrolleri için [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) dosyasını okuyun. Bu belge `main` dalındaki kodu açıklar. [v3.0.0 sürüm notlarını](CHANGELOG.md#v300) inceleyin. Genel sunucunun [durumunu](https://dns.hamzaciftci.com/health) ve [sağlayıcı ayarlarını](https://dns.hamzaciftci.com/transparency?lang=tr) DNS sorgusu göndermeden kontrol edebilirsiniz. [Örnek API çağrıları](#public-diagnostics) yalnızca son adımda `example.com` için sorgu gönderir.
+Cihaz kurulumu ve günlük kullanım için [USAGE.md](USAGE.md), hesap ve dağıtım kontrolleri için [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) dosyasını okuyun. Bu belge `main` dalındaki kodu açıklar. [v3.0.0 sürüm notlarını](README.tr.md#v300) inceleyin. Genel sunucunun [durumunu](https://dns.hamzaciftci.com/health) ve [sağlayıcı ayarlarını](https://dns.hamzaciftci.com/transparency?lang=tr) DNS sorgusu göndermeden kontrol edebilirsiniz. [Örnek API çağrıları](#public-diagnostics) yalnızca son adımda `example.com` için sorgu gönderir.
 
 ## Yerel geliştirme
 

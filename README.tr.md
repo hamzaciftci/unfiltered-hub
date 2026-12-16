@@ -269,11 +269,55 @@ DoH, cihaz ile Worker ve Worker ile sağlayıcı arasındaki bağlantıları şi
 
 | Sürüm | Durum veya tarih | Öne çıkan değişiklikler |
 |---|---|---|
-| [3.0.0](CHANGELOG.md#v300) | [Canlıda](https://dns.hamzaciftci.com/health) · 2026-12-16 | Kural değişikliklerini önizleyebilir, filtre profillerini karşılaştırabilir ve odak saatlerini planlayabilirsiniz. |
-| [2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0) | 2026-07-07 | İkili DNS yanıtları için önbellek ve kişisel izin kuralları eklendi. KV’ye yazma sayısını azaltmak için sayaçlar toplu kaydedilmeye başladı. |
-| [1.0.0](https://github.com/hamzaciftci/unfiltered-hub/tree/v1.0.0) | 2026-02-15 | İlk sürümde alan adı filtreleme, uyarlanabilir DNS sağlayıcısı seçimi ve cihaz kurulum sihirbazı sunuldu. |
+| [3.0.0](#v300) | [Canlıda](https://dns.hamzaciftci.com/health) · 2026-12-16 | Kural değişikliklerini önizleyebilir, filtre profillerini karşılaştırabilir ve odak saatlerini planlayabilirsiniz. |
+| [2.0.0](#v200) | 2026-07-07 | İkili DNS yanıtları için önbellek ve kişisel izin kuralları eklendi. KV’ye yazma sayısını azaltmak için sayaçlar toplu kaydedilmeye başladı. |
+| [1.0.0](#v100) | 2026-02-15 | İlk sürümde alan adı filtreleme, uyarlanabilir DNS sağlayıcısı seçimi ve cihaz kurulum sihirbazı sunuldu. |
 
-[Tüm değişiklikler](CHANGELOG.md) · [v2.0.0 ile v3.0.0’ı karşılaştırın](https://github.com/hamzaciftci/unfiltered-hub/compare/v2.0.0...v3.0.0) · [v3’e geçmeden önce](CHANGELOG.md#before-upgrading)
+[Yükseltmeden önce](#yükseltmeden-önce) · [GitHub sürümleri](https://github.com/hamzaciftci/unfiltered-hub/releases) · [Yayın kontrol listesi](PRODUCTION_CHECKLIST.md)
+
+### Henüz yayımlanmayan değişiklikler
+
+[v3.0.0](#v300) sonrasında cihaz kurulum rehberleri ve genel hizmet bağlantıları güncellendi. Ayrıntılı sürüm geçmişi artık her iki README’de yer alıyor.
+
+### v3.0.0
+
+2026-12-16 · [GitHub sürümü](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v3.0.0) · [v2.0.0 ile v3.0.0’ı karşılaştırın](https://github.com/hamzaciftci/unfiltered-hub/compare/v2.0.0...v3.0.0) · [Paket](package.json)
+
+16 Aralık 2026’da [genel kullanıma açık Worker](https://dns.hamzaciftci.com/health), [`8106302`](https://github.com/hamzaciftci/unfiltered-hub/commit/8106302bc6e27d7bb31b1aa1358fb733da078563) commit’indeki **3.0.0** sürümünü çalıştırıyordu. Yönetim erişimi kapalıydı. Kendi v3 kurulumunuzda paket sürümünü `/health` yanıtından, dağıtılan commit’i ise dağıtım kaydından kontrol edin.
+
+#### Cihaz kurulumu ve filtreleme
+
+- Cihaz ayarlarını Türkçe veya İngilizce önizleyebilirsiniz. `/whoami` sayfası HTTP erişimini ve örnek DNS sorgusunun sonucunu ayrı gösterir.
+- Bir alan adıyla hangi kuralın eşleştiğini görebilir ve değişikliği kaydetmeden önce alt alanlara etkisini inceleyebilirsiniz.
+- KV ile birlikte kullanılan isteğe bağlı SQLite tabanlı `RuleStore`, kural sürümlerini saklar. Değişiklikleri geri alabilir, Hosts ve AdGuard listelerini içe aktarabilir, filtre profilleri ve odak saatleri tanımlayabilirsiniz.
+
+#### DNS ve gizlilik
+
+- Worker, sorgu biçimini destekleyen sağlayıcıları seçer. Sıkı seçimle yedek sağlayıcıları sınırlayabilirsiniz. Quad9 yalnızca ikili DNS sorgularını destekler.
+- Worker önbellekteki yanıtları kullanırken HTTP yanıtının yaşını ve negatif yanıtların SOA verilerini dikkate alır. Yerel engeller için isteğe bağlı olarak Extended DNS Errors bilgisi ekleyebilir.
+- İstatistikler varsayılan olarak yalnızca yöneticilere açıktır. İsteğe bağlı `StatsStore`, günlük toplamları KV’ye yazmadan önce yinelenen sayaç paketlerini ayıklar.
+
+#### Yükseltmeden önce
+
+- **İmzalı istek gönderen yönetim istemcilerini güncelleyin.** [v3 imzası](DOCS.md#hmac-ve-istek-doğrulama) sorgu dizesini, tek kullanımlık bir değeri ve istek gövdesinin özetini içerir. Eski imzalar doğrulanmaz.
+- **Kuralları yedekleyin ve geçiş geçmişini inceleyin.** SQLite bağlantılarını etkinleştirmeden önce [geçiş ve geri alma adımlarını](PRODUCTION_CHECKLIST.md) izleyin. Eski ve yeni yöntemin aynı kural kaydına eşzamanlı yazmasını önleyin.
+- [Node.js ve npm gereksinimlerini](package.json) kontrol edin. [CI iş akışı](.github/workflows/ci.yml) Node.js 22 ve 24 üzerinde çalışır. Chromium testleri Node.js 24’te yürütülür.
+
+### v2.0.0
+
+2026-07-07 · [GitHub sürümü](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0) · [v1.0.0 ile v2.0.0’ı karşılaştırın](https://github.com/hamzaciftci/unfiltered-hub/compare/v1.0.0...v2.0.0)
+
+- İkili DNS yanıtları için TTL denetimi yapan ve işlem kimliğini her istemciye göre yeniden yazan bir önbellek eklendi.
+- Worker artık alan adının her parçası için KV okumak yerine ortak bir kural kopyası kullanıyor. Kişisel izin kuralları ve bir yenileme uç noktası eklendi.
+- DNS hız sınırları Worker örneğinin belleğine taşındı. KV’ye daha az yazmak için günlük istatistikler toplu kaydedilmeye başladı.
+- Anahtar eksik veya zayıfsa yönetim erişimi kapatıldı. DNS, önbellek ve KV kullanımı için otomatik testler eklendi.
+
+### v1.0.0
+
+2026-02-15 · [Kaynak kodu](https://github.com/hamzaciftci/unfiltered-hub/tree/v1.0.0)
+
+- İlk Cloudflare Worker sürümü, DNS-over-HTTPS üzerinden alan adı filtreleme, uyarlanabilir sağlayıcı seçimi ve hız sınırlaması sundu.
+- Kurulum sihirbazı, QR kodları, herkese açık tanılama sayfaları ve kimlik doğrulamalı yönetim paneli eklendi.
 
 ## Lisans
 
