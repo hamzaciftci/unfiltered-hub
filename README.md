@@ -1,18 +1,18 @@
 <div align="center">
 
-<a href="https://dns.hamzaciftci.com/?lang=en"><img src="assets/banner.svg" alt="UnfilteredHub — Self-hosted DNS-over-HTTPS on Cloudflare Workers" width="100%"></a>
+<a href="https://dns.unfilteredhub.workers.dev/?lang=en"><img src="assets/banner.svg" alt="UnfilteredHub — Self-hosted DNS-over-HTTPS on Cloudflare Workers" width="100%"></a>
 
 <br>
 
 [![CI](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml)
-[![Production health](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdns.hamzaciftci.com%2Fhealth&query=%24.status&label=production&color=086251)](https://dns.hamzaciftci.com/health)
+[![Production health](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdns.unfilteredhub.workers.dev%2Fhealth&query=%24.status&label=production&color=086251)](https://dns.unfilteredhub.workers.dev/health)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](tsconfig.json)
 [![Package](https://img.shields.io/github/package-json/v/hamzaciftci/unfiltered-hub/main?label=package&color=172d33)](package.json)
 [![GitHub Release](https://img.shields.io/github/v/release/hamzaciftci/unfiltered-hub?label=release&color=086251)](https://github.com/hamzaciftci/unfiltered-hub/releases/latest)
 [![MIT](https://img.shields.io/badge/license-MIT-086251)](LICENSE)
 
-**English** · [Türkçe](README.tr.md) · **[Live service](https://dns.hamzaciftci.com/?lang=en)** · [Set up a device](https://dns.hamzaciftci.com/setup?lang=en) · [DNS API](DOCS.md#dns-api)
+**English** · [Türkçe](README.tr.md) · **[Live service](https://dns.unfilteredhub.workers.dev/?lang=en)** · [Set up a device](https://dns.unfilteredhub.workers.dev/setup?lang=en) · [DNS API](DOCS.md#dns-api)
 
 [Try it](#try-the-live-service) · [Quick start](#quick-start) · [Other devices](#connect-a-device) · [Everyday use](#everyday-use) · [Run your own server](#run-your-own-server)
 
@@ -42,31 +42,31 @@ Open these two links **without changing any settings**. Your browser will show a
 
 | Try a lookup | How to read the result |
 |---|---|
-| [An ordinary domain · example.com](https://dns.hamzaciftci.com/dns-query?name=example.com&type=A) | `"Status":0` and IP addresses in `Answer` mean the name resolved. |
-| [A listed domain · ads.doubleclick.net](https://dns.hamzaciftci.com/dns-query?name=ads.doubleclick.net&type=A) | `"Status":3` together with `Blocked by UnfilteredHub` confirms a policy block. The link does not visit the ad server. |
+| [An ordinary domain · example.com](https://dns.unfilteredhub.workers.dev/dns-query?name=example.com&type=A) | `"Status":0` and IP addresses in `Answer` mean the name resolved. |
+| [A listed domain · ads.doubleclick.net](https://dns.unfilteredhub.workers.dev/dns-query?name=ads.doubleclick.net&type=A) | `"Status":3` together with `Blocked by UnfilteredHub` confirms a policy block. The link does not visit the ad server. |
 
 These links send sample queries only. Follow the steps below to turn on filtering for everyday browsing.
 
 ## Quick start
 
-**Start with one browser on your computer.** Your phone and other apps will keep their current settings. On the public service, the operator, Cloudflare and the upstream DNS provider can see the names you look up. [Review the privacy settings and providers](https://dns.hamzaciftci.com/transparency?lang=en) before you connect.
+**Start with one browser on your computer.** Your phone and other apps will keep their current settings. On the public service, the operator, Cloudflare and the upstream DNS provider can see the names you look up. [Review the privacy settings and providers](https://dns.unfilteredhub.workers.dev/transparency?lang=en) before you connect.
 
 **Copy this DNS address**
 
 ```text
-https://dns.hamzaciftci.com/dns-query
+https://dns.unfilteredhub.workers.dev/dns-query
 ```
 
 1. In Chrome, open **Settings → Privacy and security → Security**. Make a note of your current DNS setting.
 2. Turn on **Use secure DNS** and choose a custom provider from the list.
 3. Paste the complete address above, starting with `https://` and ending in `/dns-query`. The homepage address ending in `?lang=en` will not work here.
-4. Open the [connection page](https://dns.hamzaciftci.com/whoami?lang=en) and select **Test connection**. See [how to read the results](#everyday-use) below.
+4. Open the [connection page](https://dns.unfilteredhub.workers.dev/whoami?lang=en) and select **Test connection**. See [how to read the results](#everyday-use) below.
 
 A managed device or parental controls can make this setting unavailable. [Chrome’s official guide](https://support.google.com/chrome/answer/10468685?co=GENIE.Platform%3DDesktop&hl=en)
 
 ## Connect a device
 
-Open [device setup](https://dns.hamzaciftci.com/setup?lang=en), choose your device and select **Preview settings**. Leave the hostname as shown for the public service, or enter the hostname of your own server. Neither the preview nor scanning the QR code changes your settings automatically.
+Open [device setup](https://dns.unfilteredhub.workers.dev/setup?lang=en), choose your device and select **Preview settings**. Leave the hostname as shown for the public service, or enter the hostname of your own server. Neither the preview nor scanning the QR code changes your settings automatically.
 
 ![Device setup with Android selected and the public Worker hostname](assets/setup-en.png)
 
@@ -79,7 +79,7 @@ Open [device setup](https://dns.hamzaciftci.com/setup?lang=en), choose your devi
 
 ## Everyday use
 
-You can close the UnfilteredHub page after setup. Browse as usual. To check a domain, [search or download the built-in list](https://dns.hamzaciftci.com/blocklist?lang=en).
+You can close the UnfilteredHub page after setup. Browse as usual. To check a domain, [search or download the built-in list](https://dns.unfilteredhub.workers.dev/blocklist?lang=en).
 
 - **Read the test results.** “Reached · HTTP 200” means the page contacted the server. “Valid A record” means it received an address for `example.com`. “Device DNS path” may still say “Unverified” because the page cannot inspect DNS settings in other apps.
 - **If a site stops working**, switch back to your previous DNS provider and try the site again. Everyone on the public service shares the same filter. For personal exceptions, [run your own server](#run-your-own-server).
@@ -110,7 +110,7 @@ Open the URL printed by Wrangler. Check `/health` for `"status": "ok"` and `"ser
 
 ![The rule inspector traces an ad subdomain to a built-in block on its parent domain](assets/rule-en.png)
 
-The [live website](https://dns.hamzaciftci.com/?lang=en) and DNS service run on the same Cloudflare Worker. This repository contains the [homepage](src/landing.ts), [shared layout](src/ui.ts) and [request routing](src/index.ts). Compare the [v3.0.0 release of 16 December 2026](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v3.0.0) with the [running service](https://dns.hamzaciftci.com/health) and [package](package.json).
+The [live website](https://dns.unfilteredhub.workers.dev/?lang=en) and DNS service run on the same Cloudflare Worker. This repository contains the [homepage](src/landing.ts), [shared layout](src/ui.ts) and [request routing](src/index.ts). Compare the [v3.0.0 release of 16 December 2026](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v3.0.0) with the [running service](https://dns.unfilteredhub.workers.dev/health) and [package](package.json).
 
 ## Features
 
@@ -269,7 +269,7 @@ Allow for [Workers limits](https://developers.cloudflare.com/workers/platform/li
 
 | Version | Status or date | Highlights |
 |---|---|---|
-| [3.0.0](#v300) | [Live](https://dns.hamzaciftci.com/health) · 2026-12-16 | Preview rule changes, compare filter profiles and schedule focus hours. |
+| [3.0.0](#v300) | [Live](https://dns.unfilteredhub.workers.dev/health) · 2026-12-16 | Preview rule changes, compare filter profiles and schedule focus hours. |
 | [2.0.0](#v200) | 2026-07-07 | Cache binary DNS responses, add personal allow rules and batch statistics to reduce KV writes. |
 | [1.0.0](#v100) | 2026-02-15 | Initial DoH proxy with domain filtering, adaptive resolver selection and a device setup wizard. |
 
@@ -283,7 +283,7 @@ Since [v3.0.0](#v300), the device guides and public service links have been upda
 
 2026-12-16 · [GitHub release](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v3.0.0) · [Compare v2.0.0 with v3.0.0](https://github.com/hamzaciftci/unfiltered-hub/compare/v2.0.0...v3.0.0) · [Package](package.json)
 
-On 16 December 2026, the [public Worker](https://dns.hamzaciftci.com/health) was running version **3.0.0** from [`8106302`](https://github.com/hamzaciftci/unfiltered-hub/commit/8106302bc6e27d7bb31b1aa1358fb733da078563) with administration disabled. Check `/health` for a v3 instance's package version and the deployment record for its exact commit.
+On 16 December 2026, the [public Worker](https://dns.unfilteredhub.workers.dev/health) was running version **3.0.0** from [`97bb9de`](https://github.com/hamzaciftci/unfiltered-hub/commit/97bb9de5b04f83f35e4238b0df8151fcec83ad37) with administration disabled. Check `/health` for a v3 instance's package version and the deployment record for its exact commit.
 
 #### Device setup and filtering
 

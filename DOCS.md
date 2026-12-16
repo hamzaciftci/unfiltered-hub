@@ -34,10 +34,10 @@ curl -sS -H 'Accept: application/dns-message' \
 
 ### Public diagnostics
 
-Check the [public Worker’s health](https://dns.hamzaciftci.com/health) and [resolver settings](https://dns.hamzaciftci.com/transparency?format=json) before sending a query. Neither endpoint performs a DNS lookup. The operator, Cloudflare and the selected resolver can process DNS queries. Use a sample name for testing.
+Check the [public Worker’s health](https://dns.unfilteredhub.workers.dev/health) and [resolver settings](https://dns.unfilteredhub.workers.dev/transparency?format=json) before sending a query. Neither endpoint performs a DNS lookup. The operator, Cloudflare and the selected resolver can process DNS queries. Use a sample name for testing.
 
 ```sh
-base='https://dns.hamzaciftci.com'
+base='https://dns.unfilteredhub.workers.dev'
 curl -fsS "$base/health"
 curl -fsS "$base/transparency?format=json"
 curl -i "$base/dns-query?name=example.com&type=A"
@@ -100,7 +100,7 @@ For example, send this JSON body to `POST /admin/rules/preview`. Substitute the 
 
 ## Teknik kılavuz
 
-Cihaz kurulumu ve günlük kullanım için [USAGE.md](USAGE.md), hesap ve dağıtım kontrolleri için [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) dosyasını okuyun. Bu belge `main` dalındaki kodu açıklar. [v3.0.0 sürüm notlarını](README.tr.md#v300) inceleyin. Genel sunucunun [durumunu](https://dns.hamzaciftci.com/health) ve [sağlayıcı ayarlarını](https://dns.hamzaciftci.com/transparency?lang=tr) DNS sorgusu göndermeden kontrol edebilirsiniz. [Örnek API çağrıları](#public-diagnostics) yalnızca son adımda `example.com` için sorgu gönderir.
+Cihaz kurulumu ve günlük kullanım için [USAGE.md](USAGE.md), hesap ve dağıtım kontrolleri için [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) dosyasını okuyun. Bu belge `main` dalındaki kodu açıklar. [v3.0.0 sürüm notlarını](README.tr.md#v300) inceleyin. Genel sunucunun [durumunu](https://dns.unfilteredhub.workers.dev/health) ve [sağlayıcı ayarlarını](https://dns.unfilteredhub.workers.dev/transparency?lang=tr) DNS sorgusu göndermeden kontrol edebilirsiniz. [Örnek API çağrıları](#public-diagnostics) yalnızca son adımda `example.com` için sorgu gönderir.
 
 ## Yerel geliştirme
 
