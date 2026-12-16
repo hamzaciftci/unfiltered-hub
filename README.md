@@ -4,23 +4,22 @@
 
 <br>
 
+[![CI](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
-[![CI](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](tsconfig.json)
-[![Node.js 22.19 or 24+](https://img.shields.io/badge/Node.js-22.19%20or%2024%2B-339933?logo=node.js&logoColor=white)](package.json)
-[![RFC 8484](https://img.shields.io/badge/RFC-8484-5865F2)](https://datatracker.ietf.org/doc/html/rfc8484)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Package](https://img.shields.io/github/package-json/v/hamzaciftci/unfiltered-hub/main?label=package&color=172d33)](package.json)
+[![GitHub Release](https://img.shields.io/github/v/release/hamzaciftci/unfiltered-hub?label=release&color=086251)](https://github.com/hamzaciftci/unfiltered-hub/releases/latest)
+[![MIT](https://img.shields.io/badge/license-MIT-086251)](LICENSE)
 
 **English** · [Türkçe](README.tr.md)
 
-[Quick start](#quick-start) · [Features](#features) · [Budget](#cloudflare-free-tier-budget) · [Security](#security-model) · [Architecture](#architecture) · [Docs](#documentation)
+[Quick start](#quick-start) · [Devices](#connect-a-device) · [Features](#features) · [Architecture](#architecture) · [Tests](#tests) · [Deploy](#deployment) · [Docs](#documentation)
 
 </div>
 
----
+**UnfilteredHub** is a personal DNS-over-HTTPS (DoH) proxy you run on Cloudflare Workers. Filter ad and tracker domains with the built-in list, then use the dashboard to see which rule blocked a site and preview an exception. Basic filtering works without a database.
 
-
-**UnfilteredHub 3.0.0** is a personal DNS-over-HTTPS (DoH) proxy running on Cloudflare Workers. Set up a device, check why a domain was blocked and preview an exception before you apply it. The Worker can serve DNS with its built-in list and no database.
+Use [`main` (v3.0.0)](package.json) to follow this guide. The latest GitHub release is [v2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0). [Compare the versions](CHANGELOG.md).
 
 ## Quick start
 
@@ -30,41 +29,28 @@ Use Node.js `^22.19.0 || >=24.0.0` and npm 10 or later. The local checks do not 
 git clone https://github.com/hamzaciftci/unfiltered-hub.git
 cd unfiltered-hub
 npm ci --ignore-scripts
-npm run check
-npx playwright install chromium
-npm run test:browser
 npm run dev
 ```
 
-`npm run check` runs TypeScript, Vitest, a dry-run Worker build and Miniflare integration tests. Browser tests use that build. Open the URL printed by Wrangler. `/health` verifies the HTTP handler. `/whoami` can send a sample DNS request to this Worker. A valid answer confirms that request only. The device's default DNS route remains unverified.
+Open the URL printed by Wrangler. Check `/health` for `"status": "ok"` and `"service": "unfilteredhub-doh"`. This tests the HTTP handler without contacting a DNS provider. Use `/whoami` to send an example query. A valid answer verifies that request alone. The device may still use another resolver for everyday traffic.
 
-### Connect a device
+## Connect a device
 
-Open `/setup` on your HTTPS Worker. Choose a device or browser, confirm the host and review the generated address. Save the old DNS settings first.
+Open `/setup` on [your deployed HTTPS Worker](#deployment). Save your current DNS settings, choose a device or browser and check that the generated URL points to your Worker. The screenshot shows a local example.
+
+![UnfilteredHub device setup running locally with an example hostname](assets/setup-en.png)
 
 - **Apple** · Review the unsigned `.mobileconfig` before installing. Remove the profile to restore the previous configuration.
 - **Android** · Use an app that accepts a custom DoH URL, such as Intra. The Android Private DNS hostname field expects DoT. This Worker serves HTTPS. The JSON export and DNS Stamp describe the same filtered endpoint.
 - **Browsers and Windows** · Choose a custom secure DNS provider in Chrome, Edge or Firefox. This covers that browser only.
 - **QR** · The QR code contains the HTTPS endpoint only. Scanning it does not install DNS settings.
 
-### Publish your own Worker
-
-Confirm the target account, bindings and budget in [wrangler.toml](wrangler.toml) and review the [production checklist](PRODUCTION_CHECKLIST.md). Only run the following when you intend to publish to that account.
-
-```bash
-npx wrangler login
-npx wrangler whoami
-npm run deploy
-```
-
-Use your actual HTTPS origin in place of `dns.example.com`. For example, `https://dns.example.com/dns-query?name=example.com&type=A` returns DNS JSON if a compatible provider is available. A GET URL contains the question. Prefer binary POST when the client supports it.
-
 ## Features
 
 | Entry point | What you can do |
 |---|---|
 | `/dns-query` | Send [RFC 8484](https://www.rfc-editor.org/rfc/rfc8484) wire queries using GET `?dns=` or POST `application/dns-message`, or JSON GET `?name=&type=` |
-| `/setup` | Generate an Apple profile, Android configuration, DNS Stamp and QR code from one verified hostname format |
+| `/setup` | Generate an Apple profile, Android configuration, DNS Stamp and QR code from the hostname you enter |
 | `/whoami` | See HTTP reachability, the sample DNS result and the limits of device verification. JSON is available with `?format=json` |
 | `/blocklist` | Search the built-in domains, browse pages or export `/blocklist.txt` and `/blocklist.json`. Personal rules stay private |
 | `/transparency` | Inspect build information, provider order, scores and cache policy. Also supports `?format=json` |
@@ -82,13 +68,19 @@ Use your actual HTTPS origin in place of `dns.example.com`. For example, `https:
 
 For an existing deployment, back up the active snapshot and review migration tags first. The optional bindings and SQLite migration are shown together in [wrangler.toml](wrangler.toml). Legacy entries remain personal rules. See [USAGE.md](USAGE.md) for setup and [DOCS.md](DOCS.md) for the API and storage model.
 
+<details>
+<summary>Inspect a rule, preview an exception and schedule focus hours</summary>
+
 1. Open **Rule check**. Enter a host, such as `img.shop.example`. The server evaluates the policy without an upstream lookup. The result shows the matching parent, the source and its priority.
 2. Preview an allow or block for the smallest useful domain. Every rule covers its descendants. Personal allows take priority, then manual blocks, focus hours, imported rules and the built-in list. An allowed name may still fail upstream.
 3. Review the before/after decisions and confirm. A revision conflict requires a refresh and a new preview. In coordinated mode you can restore the preceding revision. Publication, KV propagation and client caches may delay the visible result.
 4. In **Profiles & focus**, compare Balanced, Strict or Custom on the same samples. Strict adds six domains to Balanced. Custom controls the built-in and imported lists and adds extra blocks. Only one profile is active across `/dns-query`. Personal rules survive profile changes.
 5. Focus hours are off by default. Select the time zone, start days, hours and domains. An end time earlier than the start crosses midnight. Preview the current effect before saving. The panel shows the next transition and offers 15- or 60-minute pauses.
 
-### Refresh imported lists
+</details>
+
+<details>
+<summary>Preview and refresh imported lists</summary>
 
 Use local files you have permission to use. Start with an offline preview.
 
@@ -98,22 +90,39 @@ npm run import -- --hosts hosts.txt --adguard filter.txt
 
 This compares with an empty list and reports sizes and skipped entries. For a diff against an existing installation, use the documented authenticated preview. Publication requires licenses, a reviewed revision and an explicit apply flag. Shrinking by more than 25% requires separate confirmation. See [USAGE.md](USAGE.md) and [DOCS.md](DOCS.md) before publishing. Do not overwrite the KV snapshot directly.
 
+</details>
+
 ## Architecture
 
-```text
-Device → HTTPS Worker → parse and validate → abuse checks → domain policy
-    ├─ Block → local NXDOMAIN
-    ├─ Cache hit → aged answer
-    └─ Cache miss → eligible provider → validate and age → reply and cache if eligible
+The [TypeScript Worker](src/index.ts) checks the policy **before** reading from the Cloudflare Cache API. A blocked domain never reaches an upstream resolver.
 
-Admin → RuleStore → versioned KV snapshot → per-isolate policy
-UTC counters → optional StatsStore → KV → authenticated dashboard
+```mermaid
+flowchart TD
+    A["Device · DNS over HTTPS"] --> B["Worker · Validate query and check limits"]
+    B --> C{"Domain policy"}
+    C -->|Blocked| D["Local NXDOMAIN"]
+    C -->|Allowed| E{"Cache API"}
+    E -->|Hit| F["Reply with remaining TTL"]
+    E -->|Miss| G["Query a compatible resolver"]
+    G --> H["Validate reply and calculate TTL"]
+    H --> F
+    H -.->|If cacheable| E
 ```
+
+With coordinated editing, RuleStore publishes versioned snapshots to Workers KV. Each Worker instance loads its own copy. Optional StatsStore coordinates writes of daily UTC totals to KV for the dashboard.
+
+<details>
+<summary>Provider selection, caching and DNS protocol details</summary>
 
 - **Providers** · Cloudflare and Google support JSON and wire requests here. Google JSON uses `/resolve`. Quad9 is wire-only in this implementation. Adaptive ranking uses latency and failure history. `UPSTREAM` sets preference. With `UPSTREAM_STRICT="true"`, configure an explicit compatible list. An empty or incompatible selection leaves no fallback.
 - **Cache** · The Worker evaluates rules before cache access. Positive entries have a 3,600-second ceiling. Negative entries require SOA information and have a 300-second ceiling. TTL and HTTP age can reduce both to zero. SERVFAIL is never served as a cached DNS answer. A short failure cooldown limits repeated upstream calls.
 - **Protocol** · Wire transaction IDs follow the requesting client. Cache keys account for DO/CD and upstream policy. Private EDNS options and OPT-bearing replies bypass shared reuse. `DNS_PRIVACY="true"` removes client subnet information. DNSSEC validation depends on the upstream.
 - **Local blocks** · A blocked query returns NXDOMAIN. `EXTENDED_ERRORS="true"` enables EDE 15 or 17 for compatible EDNS clients without publishing personal rule text.
+
+</details>
+
+<details>
+<summary>Source files by responsibility</summary>
 
 | Code | Responsibility |
 |---|---|
@@ -123,6 +132,34 @@ UTC counters → optional StatsStore → KV → authenticated dashboard
 | `stats.ts`, `statsStore.ts`, `impactWidget.ts` | Daily counts and optional public summaries |
 | `ui*.ts`, `landing.ts`, `dashboard.ts`, `setup.ts`, `*-profile.ts` | Shared UI, dashboard, setup and profiles |
 | `whoami.ts`, `transparency.ts`, `blocklistViewer.ts` | Diagnostics and public policy information |
+
+</details>
+
+## Tests
+
+Run these commands from the project root. The Playwright tests use the Worker bundle built by `check`.
+
+```bash
+npm run check
+npx playwright install chromium
+npm run test:browser
+```
+
+- **`npm run check`** runs TypeScript, Vitest, a Wrangler dry run and Miniflare integration tests.
+- **`npm run test:browser`** exercises the English and Turkish interfaces in Chromium at mobile and desktop widths.
+- [GitHub Actions](.github/workflows/ci.yml) runs the checks and dependency audit on Node.js 22 and 24, with browser tests on Node.js 24.
+
+## Deployment
+
+Confirm the target account, bindings and budget in [wrangler.toml](wrangler.toml) and review the [security model](#security-model), [free tier budget](#cloudflare-free-tier-budget) and [production checklist](PRODUCTION_CHECKLIST.md). Only run the following when you intend to publish to that account.
+
+```bash
+npx wrangler login
+npx wrangler whoami
+npm run deploy
+```
+
+Use your actual HTTPS origin in place of `dns.example.com`. For example, `https://dns.example.com/dns-query?name=example.com&type=A` returns DNS JSON if a compatible provider is available. A GET URL contains the question. Prefer binary POST when the client supports it.
 
 ## Security model
 
@@ -143,10 +180,10 @@ Allow for [Workers limits](https://developers.cloudflare.com/workers/platform/li
 
 ## Documentation
 
-[USAGE.md](USAGE.md) covers devices and daily operations. [DOCS.md](DOCS.md) covers protocol and API details. Review [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) before contributing, reporting issues or publishing.
-
-[CI](.github/workflows/ci.yml) checks Node 22 and 24, runs browser flows on Node 24 and audits dependencies.
+- **Use the service** · [Device setup and troubleshooting](USAGE.md) · [Production checklist](PRODUCTION_CHECKLIST.md)
+- **Integrate** · [DNS API](DOCS.md#dns-api) · [Admin API](DOCS.md#admin-api) · [Technical guide](DOCS.md)
+- **Contribute** · [Contributor guide](CONTRIBUTING.md) · [Security reports](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) · Copyright © 2025 UnfilteredHub

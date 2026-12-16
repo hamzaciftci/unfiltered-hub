@@ -1,92 +1,83 @@
-<svg width="1200" height="320" viewBox="0 0 1200 320" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="UnfilteredHub — Self-hosted DNS-over-HTTPS on Cloudflare Workers">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
+  <title id="title">UnfilteredHub — Self-hosted DNS-over-HTTPS on Cloudflare Workers</title>
+  <desc id="desc">A device connects through UnfilteredHub to DNS resolvers. Features include domain filtering, rule previews and edge caching.</desc>
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="320" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#0a0f1e"/>
-      <stop offset="0.55" stop-color="#0d1730"/>
-      <stop offset="1" stop-color="#101f3c"/>
-    </linearGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#38bdf8"/>
-      <stop offset="1" stop-color="#818cf8"/>
-    </linearGradient>
-    <linearGradient id="shieldFill" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1e3a5f"/>
-      <stop offset="1" stop-color="#16273f"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#38bdf8" stop-opacity="0.28"/>
-      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+    <radialGradient id="field" cx="78%" cy="50%" r="74%" gradientTransform="translate(0 -0.7) scale(1 2.4)">
+      <stop stop-color="#1c6152"/>
+      <stop offset=".45" stop-color="#103b36"/>
+      <stop offset="1" stop-color="#0d302e"/>
     </radialGradient>
-    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
-      <path d="M36 0H0V36" stroke="#1c2a4a" stroke-width="1" fill="none" opacity="0.35"/>
+    <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="9" cy="9" r="1.25" fill="#b1d6c9" opacity=".26"/>
     </pattern>
+    <linearGradient id="fade">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".32" stop-color="white"/>
+    </linearGradient>
+    <mask id="edge">
+      <rect x="575" width="625" height="320" fill="url(#fade)"/>
+    </mask>
+    <g id="resolver">
+      <rect x="-32" y="-16" width="64" height="32" rx="8" fill="#103b36" stroke="#d7f2dc" stroke-width="2.5"/>
+      <circle cx="-17" r="4.5" fill="#dbf879"/>
+      <path d="M-2 0H17" stroke="#8de2b6" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <clipPath id="frame">
+      <rect width="1200" height="320" rx="24"/>
+    </clipPath>
   </defs>
-
-  <!-- Background -->
-  <rect width="1200" height="320" rx="16" fill="url(#bg)"/>
-  <rect width="1200" height="320" rx="16" fill="url(#grid)"/>
-
-  <!-- Decorative glow behind shield -->
-  <circle cx="180" cy="160" r="150" fill="url(#glow)"/>
-
-  <!-- Decorative network dots (right side) -->
-  <g stroke="#2b3f66" stroke-width="1.2">
-    <line x1="960" y1="70" x2="1060" y2="120"/>
-    <line x1="1060" y1="120" x2="1010" y2="215"/>
-    <line x1="1060" y1="120" x2="1150" y2="90"/>
-    <line x1="1010" y1="215" x2="1120" y2="250"/>
-    <line x1="960" y1="70" x2="1040" y2="30"/>
-  </g>
-  <g fill="#38bdf8">
-    <circle cx="960" cy="70" r="4" opacity="0.9"/>
-    <circle cx="1060" cy="120" r="5" opacity="0.7"/>
-    <circle cx="1010" cy="215" r="4" opacity="0.55"/>
-    <circle cx="1150" cy="90" r="3.5" opacity="0.5"/>
-    <circle cx="1120" cy="250" r="3" opacity="0.45"/>
-    <circle cx="1040" cy="30" r="3" opacity="0.5"/>
-  </g>
-
-  <!-- Shield -->
-  <g transform="translate(110, 78)">
-    <path d="M70 0 L140 26 V88 C140 132 110 158 70 172 C30 158 0 132 0 88 V26 Z"
-          fill="url(#shieldFill)" stroke="url(#accent)" stroke-width="3"/>
-    <!-- Lock body -->
-    <rect x="46" y="76" width="48" height="40" rx="8" fill="url(#accent)"/>
-    <!-- Lock shackle -->
-    <path d="M54 76 V62 C54 51 61 44 70 44 C79 44 86 51 86 62 V76"
-          stroke="url(#accent)" stroke-width="9" fill="none" stroke-linecap="round"/>
-    <!-- Keyhole -->
-    <circle cx="70" cy="92" r="6" fill="#0d1730"/>
-    <rect x="67" y="94" width="6" height="12" rx="3" fill="#0d1730"/>
-  </g>
-
-  <!-- Title block -->
-  <g font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
-    <text x="310" y="128" font-size="58" font-weight="800" fill="#f1f5f9" letter-spacing="-1">
-      Unfiltered<tspan fill="url(#accent)">Hub</tspan>
-    </text>
-    <text x="312" y="172" font-size="21" fill="#94a3b8" letter-spacing="0.2">
-      Self-hosted DNS-over-HTTPS on Cloudflare Workers
-    </text>
-
-    <!-- Feature chips -->
-    <g font-size="15" font-weight="600">
-      <rect x="310" y="204" width="152" height="36" rx="18" fill="#0f2136" stroke="#1e3a5f"/>
-      <text x="386" y="227" text-anchor="middle" fill="#7dd3fc">🔒 Encrypted DNS</text>
-
-      <rect x="474" y="204" width="140" height="36" rx="18" fill="#0f2136" stroke="#1e3a5f"/>
-      <text x="544" y="227" text-anchor="middle" fill="#7dd3fc">🛡 Ad Blocking</text>
-
-      <rect x="626" y="204" width="132" height="36" rx="18" fill="#0f2136" stroke="#1e3a5f"/>
-      <text x="692" y="227" text-anchor="middle" fill="#7dd3fc">⚡ Edge Cache</text>
-
-      <rect x="770" y="204" width="130" height="36" rx="18" fill="#0f2136" stroke="#1e3a5f"/>
-      <text x="835" y="227" text-anchor="middle" fill="#7dd3fc">☁ Free Tier</text>
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="320" fill="url(#field)"/>
+    <rect x="575" width="625" height="320" fill="url(#dots)" mask="url(#edge)"/>
+    <g font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#f5f6f1">
+      <text x="56" y="126" font-size="78" font-weight="800" letter-spacing="-4">Unfiltered<tspan fill="#dbf879">Hub</tspan></text>
+      <text x="60" y="178" font-size="24" letter-spacing="-.4">Self-hosted DNS-over-HTTPS on Cloudflare Workers</text>
+      <g fill="#d7f2dc" font-size="19" font-weight="600" letter-spacing="-.35">
+        <text x="94" y="248">Domain filtering</text>
+        <text x="315" y="248">Rule previews</text>
+        <text x="515" y="248">Edge cache</text>
+      </g>
+    </g>
+    <g fill="none" stroke="#dbf879" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M60 231H82L74 241V250L68 253V241Z"/>
+      <path d="M280 241Q292 224 304 241Q292 258 280 241Z"/>
+      <circle cx="292" cy="241" r="3.5"/>
+      <path d="M480 236L491 230L502 236L491 242ZM480 242L491 248L502 242M480 248L491 254L502 248"/>
     </g>
 
-    <!-- RFC tag -->
-    <text x="312" y="278" font-size="14" fill="#475569" letter-spacing="1.5">
-      RFC 8484 · CLOUDFLARE · GOOGLE · QUAD9 · ZERO QUERY LOGS
-    </text>
+    <!-- The same device, hub and resolver motif used on the landing page. -->
+    <g transform="translate(923 160)" fill="none">
+      <g stroke="#8de2b6">
+        <circle r="144" opacity=".15"/>
+        <circle r="116" stroke-dasharray="2 6" stroke-width="2" opacity=".54"/>
+        <circle r="87" stroke-width="1.5" opacity=".52"/>
+        <circle r="69" fill="#103b36" stroke-width="1.5" opacity=".55"/>
+      </g>
+      <g stroke="#8de2b6" stroke-width="3">
+        <path d="M-177 0H152"/>
+        <path d="M0 0C104 0 77-86 152-86M0 0C104 0 77 86 152 86"/>
+      </g>
+      <g stroke="#d7f2dc" stroke-width="3">
+        <rect x="-224" y="-38" width="48" height="76" rx="10" fill="#103b36"/>
+        <path d="M-206 27H-194" stroke-linecap="round"/>
+      </g>
+      <g fill="#dbf879">
+        <rect x="-149" y="-5" width="10" height="10" rx="2"/>
+        <rect x="-92" y="-5" width="10" height="10" rx="2"/>
+        <rect x="111" y="-5" width="10" height="10" rx="2"/>
+        <circle cx="-87" cy="-77" r="4.5"/>
+        <circle cx="-38" cy="108" r="4.5"/>
+        <circle r="56"/>
+      </g>
+      <g transform="translate(152 0)">
+        <use href="#resolver" x="32" y="-86"/>
+        <use href="#resolver" x="32"/>
+        <use href="#resolver" x="32" y="86"/>
+      </g>
+      <g transform="translate(-230 -125)">
+        <path d="M208 109v20a22 22 0 0 0 44 0v-20" stroke="#103b36" stroke-width="9" stroke-linecap="round"/>
+        <circle cx="230" cy="119" r="8" fill="#103b36"/>
+      </g>
+    </g>
   </g>
 </svg>
