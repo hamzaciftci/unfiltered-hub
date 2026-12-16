@@ -1,180 +1,126 @@
 /**
- * UnfilteredHub — Query Statistics (buffered, KV-friendly)
- *
- * ── Why buffered ────────────────────────────────────────────
- * The free tier allows 1,000 KV writes/day. Writing per query (even
- * sampled 1/10) burns through that with a single active device.
- *
- * Counters accumulate in per-isolate memory and are flushed to KV at
- * most once per FLUSH_INTERVAL_MS (5 min) → ≤ ~288 writes/day/isolate,
- * regardless of query volume. Counts are EXACT (no sampling); an
- * isolate that dies before its next flush loses at most one buffer's
- * worth of counts — undercounting is the accepted trade-off.
- *
- * Cross-isolate flushes use read-modify-write on the same daily key,
- * so two simultaneous flushes can drop one increment batch. For
- * dashboard statistics this is acceptable; correctness of DNS serving
- * never depends on these numbers.
+ * Approximate, query-free daily totals. A short-lived isolate can lose a
+ * pending interval. STATS_STORE makes acknowledged batches idempotent across
+ * isolates. KV-only writes stay best effort for existing deployments.
  */
-
 export interface DailyStats {
-  total: number;
-  blocked: number;
-  cached: number;
-  /** Queries refused by abuse protection */
-  abused: number;
   date: string;
-}
-
-const STATS_PREFIX = 'stats:';
-const FLUSH_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
-/** Safety valve: force a flush if the buffer grows huge before the interval */
-const MAX_BUFFERED_EVENTS = 5000;
-/** Keep daily keys for 8 days so the 7-day dashboard chart is complete */
-const STATS_TTL_SEC = 8 * 24 * 60 * 60;
-
-/* ── In-memory buffer (per isolate) ────────────────────── */
-
-interface StatsBuffer {
   total: number;
   blocked: number;
   cached: number;
   abused: number;
+  failed?: number;
+  lastFlushAt?: string;
 }
-
-function emptyBuffer(): StatsBuffer {
-  return { total: 0, blocked: 0, cached: 0, abused: 0 };
-}
-
-let buffer = emptyBuffer();
-let bufferedEvents = 0;
-// Start the clock at isolate birth: short-lived isolates never write,
-// long-lived ones flush every FLUSH_INTERVAL_MS.
-let lastFlush = Date.now();
+export type Batch = Required<Omit<DailyStats, 'lastFlushAt'>> & { id: string };
+export const INTERVAL_MS = 300_000;
+export const RETENTION_SEC = 8 * 86400;
+export const utcDate = (time = Date.now()) => new Date(time).toISOString().slice(0, 10);
+const buckets = new Map<string, Batch>();
+let pending: Batch | undefined;
+let lastFlush: number | undefined;
 let flushing = false;
 
-/** Test helper — reset all buffered state. */
-export function resetStatsState(): void {
-  buffer = emptyBuffer();
-  bufferedEvents = 0;
-  lastFlush = Date.now();
+export function resetStatsState() {
+  buckets.clear();
+  pending = undefined;
+  lastFlush = undefined;
   flushing = false;
 }
 
-/**
- * Get the current date key in YYYY-MM-DD format (UTC).
- */
-function todayKey(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-/**
- * Record a DNS query in statistics.
- * Increments in-memory counters; only touches KV when the flush
- * interval has elapsed. Call with ctx.waitUntil() so an eventual
- * flush never blocks the response.
- */
 export async function recordQuery(
   kv: KVNamespace | undefined,
-  opts: { blocked: boolean; cached: boolean; abused?: boolean },
-): Promise<void> {
-  buffer.total++;
-  if (opts.blocked) buffer.blocked++;
-  if (opts.cached) buffer.cached++;
-  if (opts.abused) buffer.abused++;
-  bufferedEvents++;
+  event: { blocked: boolean; cached: boolean; abused?: boolean; failed?: boolean },
+  store?: DurableObjectNamespace,
+) {
+  if (!kv && !store) return;
+  const now = Date.now();
+  lastFlush ??= now;
+  const date = utcDate(now);
+  let batch = buckets.get(date);
+  if (!batch) {
+    batch = { date, id: crypto.randomUUID(), total: 0, blocked: 0, cached: 0, abused: 0, failed: 0 };
+    buckets.set(date, batch);
+  }
+  batch.total++;
+  if (event.blocked) batch.blocked++;
+  if (event.cached) batch.cached++;
+  if (event.abused) batch.abused++;
+  if (event.failed) batch.failed++;
+  if (now - lastFlush >= INTERVAL_MS) await flushStats(kv, store);
+}
 
-  if (!kv) return;
+export function addBatch(existing: DailyStats | null, batch: Batch): DailyStats {
+  return {
+    date: batch.date,
+    total: (existing?.total ?? 0) + batch.total,
+    blocked: (existing?.blocked ?? 0) + batch.blocked,
+    cached: (existing?.cached ?? 0) + batch.cached,
+    abused: (existing?.abused ?? 0) + batch.abused,
+    failed: (existing?.failed ?? 0) + batch.failed,
+    lastFlushAt: new Date().toISOString(),
+  };
+}
 
-  const due = Date.now() - lastFlush >= FLUSH_INTERVAL_MS
-    || bufferedEvents >= MAX_BUFFERED_EVENTS;
-  if (due) {
-    await flushStats(kv);
+async function submit(batch: Batch, kv?: KVNamespace, store?: DurableObjectNamespace) {
+  if (store) {
+    const writer = store.get(store.idFromName('daily-stats'));
+    const res = await writer.fetch('https://stats.internal/batch', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(batch),
+    });
+    if (!res.ok) throw Error('Stats unavailable');
+    await res.text();
+  } else if (kv) {
+    const key = 'stats:' + batch.date;
+    const existing = await kv.get<DailyStats & { lastBatch?: string }>(key, 'json');
+    if (existing?.lastBatch === batch.id) return;
+    const totals = { ...addBatch(existing, batch), lastBatch: batch.id };
+    await kv.put(key, JSON.stringify(totals), { expirationTtl: RETENTION_SEC });
   }
 }
 
-/**
- * Flush buffered counters into today's KV record (read-modify-write).
- * Costs exactly 1 KV read + 1 KV write per flush.
- */
-export async function flushStats(kv: KVNamespace): Promise<void> {
-  if (flushing || bufferedEvents === 0) return;
+export async function flushStats(kv?: KVNamespace, store?: DurableObjectNamespace) {
+  if (flushing || (!kv && !store) || (!pending && !buckets.size)) return;
   flushing = true;
-
-  const pending = buffer;
-  buffer = emptyBuffer();
-  bufferedEvents = 0;
   lastFlush = Date.now();
-
-  const key = `${STATS_PREFIX}${todayKey()}`;
-
   try {
-    const existing = await kv.get(key, 'json') as DailyStats | null;
-    const stats: DailyStats = existing || {
-      total: 0,
-      blocked: 0,
-      cached: 0,
-      abused: 0,
-      date: todayKey(),
-    };
-
-    // Backfill for records created before the abused field existed
-    if (typeof stats.abused !== 'number') stats.abused = 0;
-
-    stats.total += pending.total;
-    stats.blocked += pending.blocked;
-    stats.cached += pending.cached;
-    stats.abused += pending.abused;
-
-    await kv.put(key, JSON.stringify(stats), { expirationTtl: STATS_TTL_SEC });
+    const oldest = utcDate(lastFlush - (RETENTION_SEC - 86400) * 1000);
+    if (pending && pending.date < oldest) pending = undefined;
+    if (pending) {
+      await submit(pending, kv, store);
+      pending = undefined;
+    }
+    // Snapshot keys to avoid draining a bucket created while a submission runs.
+    for (const date of [...buckets.keys()]) {
+      const batch = buckets.get(date)!;
+      buckets.delete(date);
+      if (date < oldest) continue;
+      pending = batch;
+      await submit(batch, kv, store);
+      pending = undefined;
+    }
   } catch {
-    // KV failed — return the counts to the buffer so they flush next time
-    buffer.total += pending.total;
-    buffer.blocked += pending.blocked;
-    buffer.cached += pending.cached;
-    buffer.abused += pending.abused;
-    bufferedEvents += pending.total;
+    // Keep the exact same id and payload even if only the acknowledgement was lost.
+    // New queries continue in a separate bucket. Retry on the next interval.
   } finally {
     flushing = false;
   }
 }
 
-/**
- * Get stats for a specific date or today.
- */
-export async function getStats(
-  kv: KVNamespace | undefined,
-  date?: string,
-): Promise<DailyStats | null> {
+export async function getStats(kv: KVNamespace | undefined, date = utcDate()): Promise<DailyStats | null> {
   if (!kv) return null;
-
-  const key = `${STATS_PREFIX}${date || todayKey()}`;
   try {
-    return await kv.get(key, 'json') as DailyStats | null;
-  } catch {
-    return null;
-  }
+    const value = await kv.get<DailyStats & { lastBatch?: string }>('stats:' + date, 'json');
+    if (!value) return null;
+    const { lastBatch, ...stats } = value;
+    return stats;
+  } catch { return null; }
 }
 
-/**
- * Get stats for the last N days (parallel reads).
- */
-export async function getWeeklyStats(
-  kv: KVNamespace | undefined,
-  days: number = 7,
-): Promise<DailyStats[]> {
+export async function getWeeklyStats(kv: KVNamespace | undefined, days = 7): Promise<DailyStats[]> {
   if (!kv) return [];
-
-  const now = new Date();
-  const dates: string[] = [];
-  for (let i = 0; i < days; i++) {
-    const d = new Date(now);
-    d.setUTCDate(d.getUTCDate() - i);
-    dates.push(d.toISOString().slice(0, 10));
-  }
-
-  const results = await Promise.all(dates.map((dateStr) => getStats(kv, dateStr)));
-  return results.map((stats, i) =>
-    stats ?? { total: 0, blocked: 0, cached: 0, abused: 0, date: dates[i] },
-  );
+  const now = Date.now();
+  const values = await Promise.all(Array.from({ length: days }, (_, i) =>
+    getStats(kv, utcDate(now - i * 86400000))));
+  return values.filter((day): day is DailyStats => day !== null);
 }

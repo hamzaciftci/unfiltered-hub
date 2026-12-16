@@ -1,171 +1,100 @@
 /**
- * UnfilteredHub — Blocklist Import Script
- *
- * Fetches popular blocklists and writes them into Cloudflare KV as a
- * SINGLE snapshot value (key: bl:snapshot:v1, one domain per line).
- * The worker loads this snapshot into memory once per ~5 minutes per
- * isolate — this is what keeps per-query KV reads at zero.
- *
- * Usage:
- *   npx tsx scripts/import-blocklist.ts
- *
- * Prerequisites:
- *   - npm install -D tsx
- *   - KV namespace created (see wrangler.toml)
- *
- * Environment:
- *   KV_NAMESPACE_ID  — your KV namespace ID (from wrangler.toml or dashboard)
- *   CF_ACCOUNT_ID    — your Cloudflare account ID
- *   CF_API_TOKEN     — Cloudflare API token with Workers KV write access
- *   MAX_DOMAINS      — optional cap (default 30000). The worker parses the
- *                      snapshot on cold refresh; on the free tier's CPU
- *                      budget ~30k entries is a safe upper bound.
+ * Offline by default. No Cloudflare API token or direct KV writes.
+ * node --experimental-strip-types scripts/import-blocklist.ts --hosts hosts.txt --adguard filter.txt
+ * Add --url https://<worker> (ADMIN_KEY in environment) to preview the actual diff.
+ * To publish, also supply --apply --revision N, both license names and, only
+ * after reviewing large removals, --confirm-shrink. No automatic truncation.
  */
-
-const BLOCKLIST_SOURCES = [
-  {
-    name: 'Steven Black Unified',
-    url: 'https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts',
-    format: 'hosts' as const,
-  },
-  {
-    name: 'AdGuard DNS Filter (domains)',
-    url: 'https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt',
-    format: 'adblock' as const,
-  },
-];
-
-function parseHostsFormat(text: string): string[] {
-  const domains: string[] = [];
-  for (const line of text.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    // Format: 0.0.0.0 domain.com  or  127.0.0.1 domain.com
-    const parts = trimmed.split(/\s+/);
-    if (parts.length >= 2 && (parts[0] === '0.0.0.0' || parts[0] === '127.0.0.1')) {
-      const domain = parts[1].toLowerCase();
-      if (domain && domain !== 'localhost' && domain.includes('.')) {
-        domains.push(domain);
-      }
-    }
-  }
-  return domains;
-}
-
-function parseAdblockFormat(text: string): string[] {
-  const domains: string[] = [];
-  for (const line of text.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('!') || trimmed.startsWith('[')) continue;
-    // Format: ||domain.com^
-    const match = trimmed.match(/^\|\|([a-z0-9.-]+)\^$/);
-    if (match) {
-      const domain = match[1].toLowerCase();
-      if (domain.includes('.')) {
-        domains.push(domain);
-      }
-    }
-  }
-  return domains;
-}
-
-async function fetchBlocklist(source: typeof BLOCKLIST_SOURCES[0]): Promise<string[]> {
-  console.log(`  Fetching ${source.name}...`);
-  const res = await fetch(source.url);
-  if (!res.ok) {
-    console.error(`  Failed to fetch ${source.name}: ${res.status}`);
-    return [];
-  }
-  const text = await res.text();
-  const domains = source.format === 'hosts'
-    ? parseHostsFormat(text)
-    : parseAdblockFormat(text);
-  console.log(`  Parsed ${domains.length} domains from ${source.name}`);
-  return domains;
-}
-
-const SNAPSHOT_KEY = 'bl:snapshot:v1';
-
-async function writeSnapshotToKV(
-  domains: string[],
-  accountId: string,
-  namespaceId: string,
-  apiToken: string,
-): Promise<void> {
-  // Single snapshot value: one domain per line ("@domain" = allowlist).
-  // KV value limit is 25 MB — 30k domains ≈ 0.6 MB, comfortably within it.
-  const snapshot = domains.join('\n');
-
-  const res = await fetch(
-    `https://api.cloudflare.com/client/v4/accounts/${accountId}/storage/kv/namespaces/${namespaceId}/values/${encodeURIComponent(SNAPSHOT_KEY)}`,
-    {
-      method: 'PUT',
-      headers: {
-        'Authorization': `Bearer ${apiToken}`,
-        'Content-Type': 'text/plain',
-      },
-      body: snapshot,
-    },
-  );
-
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`KV snapshot write failed: ${err}`);
-  }
-
-  console.log(`  Snapshot written: ${domains.length} domains, ${(snapshot.length / 1024).toFixed(0)} KB (1 KV write)`);
-}
+import { readFile, stat } from 'node:fs/promises';
+import { parseArgs } from 'node:util';
+import { parseList, prepareImport, type SourceKind } from '../src/listImport.ts';
 
 async function main() {
-  console.log('==========================================');
-  console.log('  UnfilteredHub — Blocklist Import');
-  console.log('==========================================\n');
-
-  const accountId = process.env.CF_ACCOUNT_ID;
-  const namespaceId = process.env.KV_NAMESPACE_ID;
-  const apiToken = process.env.CF_API_TOKEN;
-
-  if (!accountId || !namespaceId || !apiToken) {
-    console.error('Missing environment variables. Required:');
-    console.error('  CF_ACCOUNT_ID    — Cloudflare account ID');
-    console.error('  KV_NAMESPACE_ID  — KV namespace ID');
-    console.error('  CF_API_TOKEN     — API token with KV write permission');
-    console.error('\nExample:');
-    console.error('  CF_ACCOUNT_ID=abc KV_NAMESPACE_ID=xyz CF_API_TOKEN=token npx tsx scripts/import-blocklist.ts');
-    process.exit(1);
+  const { values: args } = parseArgs({
+    options: {
+      hosts: { type: 'string' },
+      adguard: { type: 'string' },
+      url: { type: 'string' },
+      revision: { type: 'string' },
+      'hosts-license': { type: 'string' },
+      'adguard-license': { type: 'string' },
+      'max-per-source': { type: 'string' },
+      apply: { type: 'boolean' },
+      'confirm-shrink': { type: 'boolean' },
+    },
+  });
+  if (!args.hosts || !args.adguard) throw new Error('Supply both --hosts and --adguard files');
+  const limit = Number(args['max-per-source'] ?? 500000);
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500000)
+    throw new Error('Invalid --max-per-source (1–500000)');
+  const revision = args.revision;
+  if (args.apply && (!args.url || !revision || !/^\d+$/.test(revision)))
+    throw new Error('Publishing requires --url and reviewed --revision N');
+  async function source(name: SourceKind) {
+    const file = args[name]!;
+    const info = await stat(file);
+    if (!info.isFile() || info.size > 64 * 1024 * 1024)
+      throw new Error('Expected a regular file up to 64 MiB');
+    const list = await parseList(
+      name,
+      await readFile(file, 'utf8'),
+      args[name === 'hosts' ? 'hosts-license' : 'adguard-license'] ?? '',
+      info.mtime.toISOString(),
+    );
+    if (list.count > limit) {
+      if (!args['max-per-source'])
+        throw new Error('Source too large. Review and supply --max-per-source.');
+      list.ignoredExamples.push(...list.domains.slice(limit, limit + 5));
+      list.skipped += list.count - limit;
+      list.domains = list.domains.slice(0, limit);
+      list.count = limit;
+    }
+    return list;
   }
-
-  // Fetch all blocklists
-  console.log('Fetching blocklists...\n');
-  const allDomains: Set<string> = new Set();
-
-  for (const source of BLOCKLIST_SOURCES) {
-    const domains = await fetchBlocklist(source);
-    domains.forEach((d) => allDomains.add(d));
-  }
-
-  console.log(`\nTotal unique domains: ${allDomains.size}`);
-
-  // Cap the snapshot — the worker parses it in memory on refresh, and the
-  // free tier CPU budget favors keeping it bounded.
-  const maxDomains = parseInt(process.env.MAX_DOMAINS || '30000', 10);
-  let domainArray = Array.from(allDomains);
-  if (domainArray.length > maxDomains) {
-    console.log(`Capping to MAX_DOMAINS=${maxDomains} (was ${domainArray.length}).`);
-    domainArray = domainArray.slice(0, maxDomains);
-  }
-
-  // Write single snapshot to KV
-  console.log('\nWriting snapshot to Cloudflare KV...\n');
-  await writeSnapshotToKV(domainArray, accountId, namespaceId, apiToken);
-
-  console.log('\n==========================================');
-  console.log(`  Import complete! ${domainArray.length} domains in snapshot.`);
-  console.log('  Worker isolates pick it up within ~5 minutes.');
-  console.log('==========================================');
+  const sources = [await source('hosts'), await source('adguard')];
+  const { imported, diff, sources: metadata } = prepareImport(sources, [], !!args.apply);
+  const bytes = Buffer.byteLength(imported.join('\n'));
+  const ignoredExamples = sources.map((s) => ({ name: s.name, ignoredExamples: s.ignoredExamples }));
+  console.log(
+    JSON.stringify(
+      { mode: 'offline', bytes, sources: metadata, ignoredExamples, countsAgainstEmptyList: diff },
+      null,
+      2,
+    ),
+  );
+  if (bytes > 1_900_000)
+    throw new Error('Feed exceeds the storage budget. Review and specify --max-per-source.');
+  if (!args.url) return;
+  const url = new URL(args.url);
+  if (
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash
+  )
+    throw new Error('Use only the HTTPS origin of your Worker');
+  const key = process.env.ADMIN_KEY;
+  if (!key) throw new Error('Missing ADMIN_KEY environment variable');
+  const res = await fetch(new URL('/admin/rules/import', url), {
+    method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(30000),
+    headers: { 'X-API-Key': key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sources,
+      apply: !!args.apply,
+      revision: revision === undefined ? undefined : Number(revision),
+      confirmShrink: !!args['confirm-shrink'],
+    }),
+  });
+  const data = (await res.json()) as { error?: string };
+  if (!res.ok) throw new Error('Admin API ' + res.status + ': ' + (data.error ?? 'Request failed'));
+  console.log(JSON.stringify({ mode: args.apply ? 'queued' : 'preview', ...data }, null, 2));
 }
 
-main().catch((err) => {
-  console.error('Fatal error:', err);
-  process.exit(1);
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : 'Unable to import');
+  process.exitCode = 1;
 });

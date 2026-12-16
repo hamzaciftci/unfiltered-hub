@@ -7,33 +7,41 @@
  */
 
 import { generateLandingPage } from './landing';
+import { version } from '../package.json';
 import { generateMobileConfig } from './apple-profile';
 import { generateAndroidGuide, generateAndroidConfig } from './android-profile';
-import { isBlocked, buildBlockedJsonResponse, buildBlockedWireResponse } from './blocker';
+import { explainDomain, buildBlockedJsonResponse } from './blocker';
 import { handleAdmin } from './admin';
-import {
-  getCachedResponse,
-  cacheResponse,
-  getCachedWireResponse,
-  cacheWireResponse,
-  type WireCacheKeyParts,
-} from './cache';
+import { cacheKey, cachedAnswer, dnsReply, lifetime, storeAnswer } from './cache';
 import { recordQuery } from './stats';
-import { resolveJson, resolveWireGet, resolveWirePost, getUpstreams } from './resolver';
+import { resolveJson, resolveWire, getUpstreams, getScoreHeader, readBounded, type DnsUpstream } from './resolver';
 import { checkJsonAbuse, checkWireAbuse } from './abuse';
 import { handleWhoAmI } from './whoami';
 import { handleBlocklistPage, handleBlocklistTxt, handleBlocklistJson } from './blocklistViewer';
 import { handleTransparency } from './transparency';
 import { generateSetupPage } from './setup';
 import { handleImpactApi } from './impactWidget';
-import { getClientIp, detectLang, dnsWireHeaders, dnsJsonHeaders } from './utils';
-import { decodeDnsParam, parseQuestion, parseCdFlag, parseEdnsDoFlag } from './dnsWire';
+import { getClientIp, detectLang } from './utils';
+import { decodeDnsParam, parseWireQuery, ageWire, buildLocalWireResponse, MAX_DNS_BYTES, type WireQuery } from './dnsWire';
+import { ageJson, parseJsonQuery, type JsonQuery } from './dnsJson';
+import { normalizeHost } from './uiHost';
+export { RuleStore } from './ruleStore';
+export { StatsStore } from './statsStore';
 
 export interface Env {
   BLOCKLIST?: KVNamespace;
   ADMIN_KEY?: string;
   ADMIN_ALLOWED_IPS?: string;
   UPSTREAM?: string;
+  UPSTREAM_STRICT?: string;
+  DNS_PRIVACY?: string;
+  EXTENDED_ERRORS?: string;
+  PUBLIC_STATS?: string;
+  STATS_ENABLED?: string;
+  RULE_SEED_SHA256?: string;
+  RULE_STORE?: DurableObjectNamespace;
+  STATS_STORE?: DurableObjectNamespace;
+  ADMIN_LIMITER?: RateLimit;
   VERSION?: string;
   BUILD_TIME?: string;
 }
@@ -59,7 +67,7 @@ export default {
       return new Response(null, { status: 204, headers: { Allow: 'GET, POST, OPTIONS' } });
     }
 
-    const upstreams = getUpstreams(env.UPSTREAM);
+    const upstreams = getUpstreams(env.UPSTREAM, env.UPSTREAM_STRICT === 'true');
 
     // ── Lightweight endpoints (no KV, no DNS) ──
 
@@ -67,19 +75,28 @@ export default {
       return Response.json({
         status: 'ok',
         service: 'unfilteredhub-doh',
+        version,
         adblock: true,
         cache: true,
         resolvers: upstreams.map(u => u.name),
       });
     }
 
-    if (url.pathname === '/api/impact') return handleImpactApi(env.BLOCKLIST, upstreams);
+    const publicStats = env.PUBLIC_STATS === 'true' && env.STATS_ENABLED !== 'false';
+    if (url.pathname === '/api/impact') {
+      return handleImpactApi(publicStats ? env.BLOCKLIST : undefined, upstreams, publicStats);
+    }
     if (url.pathname === '/whoami') return handleWhoAmI(request, upstreams);
-    if (url.pathname === '/transparency') return handleTransparency(request, url, upstreams, env);
+    if (url.pathname === '/transparency') return handleTransparency(request, url, upstreams, {
+      ...env, PUBLIC_STATS: String(publicStats),
+    });
 
     if (url.pathname === '/setup') {
       const lang = detectLang(url, request, 'en');
-      return new Response(generateSetupPage(lang, url.host), {
+      if (url.searchParams.has('domain') && !normalizeHost(url.searchParams.get('domain'))) {
+        return Response.json({ error: 'Invalid DNS hostname' }, { status: 400 });
+      }
+      return new Response(generateSetupPage(lang, url.host, url.searchParams), {
         headers: { 'Content-Type': 'text/html; charset=utf-8' },
       });
     }
@@ -90,7 +107,7 @@ export default {
 
     if (url.pathname === '/') {
       const lang = detectLang(url, request, 'tr');
-      return new Response(generateLandingPage(lang), {
+      return new Response(generateLandingPage(lang, publicStats, url.host), {
         headers: { 'Content-Type': 'text/html; charset=utf-8' },
       });
     }
@@ -98,8 +115,8 @@ export default {
     // ── Profile generators ──
 
     if (url.pathname === '/apple-profile') {
-      const domain = url.searchParams.get('domain');
-      if (!domain) return Response.json({ error: 'Missing "domain" parameter' }, { status: 400 });
+      const domain = normalizeHost(url.searchParams.get('domain'));
+      if (!domain) return Response.json({ error: 'Missing or invalid "domain" parameter' }, { status: 400 });
       return new Response(generateMobileConfig(domain), {
         headers: {
           'Content-Type': 'application/x-apple-asn1-config',
@@ -109,8 +126,8 @@ export default {
     }
 
     if (url.pathname === '/android') {
-      const domain = url.searchParams.get('domain');
-      if (!domain) return Response.json({ error: 'Missing "domain" parameter' }, { status: 400 });
+      const domain = normalizeHost(url.searchParams.get('domain'));
+      if (!domain) return Response.json({ error: 'Missing or invalid "domain" parameter' }, { status: 400 });
       const lang = detectLang(url, request, 'tr');
       return new Response(generateAndroidGuide(domain, lang), {
         headers: { 'Content-Type': 'text/html; charset=utf-8' },
@@ -118,8 +135,8 @@ export default {
     }
 
     if (url.pathname === '/android-config') {
-      const domain = url.searchParams.get('domain');
-      if (!domain) return Response.json({ error: 'Missing "domain" parameter' }, { status: 400 });
+      const domain = normalizeHost(url.searchParams.get('domain'));
+      if (!domain) return Response.json({ error: 'Missing or invalid "domain" parameter' }, { status: 400 });
       return new Response(JSON.stringify(generateAndroidConfig(domain), null, 2), {
         headers: {
           'Content-Type': 'application/json',
@@ -138,192 +155,100 @@ export default {
       return new Response('UnfilteredHub DoH — /dns-query endpoint aktif', { status: 404 });
     }
 
-    const clientIp = getClientIp(request);
-
-    try {
-      if (request.method === 'GET') {
-        return await handleDnsGet(url, clientIp, upstreams, env, ctx);
-      }
-      if (request.method === 'POST') {
-        return await handleDnsPost(request, clientIp, upstreams, env, ctx);
-      }
+    if (request.method !== 'GET' && request.method !== 'POST') {
       return new Response('Method Not Allowed', { status: 405 });
+    }
+    const privacy = env.DNS_PRIVACY !== 'false';
+    const query = await readQuery(request, url, privacy);
+    if (query instanceof Response) return query;
+    if (!query) return new Response('Invalid DNS query', { status: 400 });
+    try {
+      return await serveQuery(query, request, upstreams, privacy, env, ctx);
     } catch {
-      return Response.json({ error: 'DNS proxy error — all resolvers failed' }, { status: 502 });
+      if (env.STATS_ENABLED !== 'false') {
+        ctx.waitUntil(recordQuery(env.BLOCKLIST, { blocked: false, cached: false, failed: true }, env.STATS_STORE));
+      }
+      return Response.json({ error: 'DNS resolution failed' }, {
+        status: 502, headers: { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' },
+      });
     }
   },
 };
 
-/* ── DNS GET handler ───────────────────────────────────── */
-
-import type { DnsUpstream } from './resolver';
-
-async function handleDnsGet(
-  url: URL,
-  clientIp: string,
-  upstreams: DnsUpstream[],
-  env: Env,
-  ctx: ExecutionContext,
-): Promise<Response> {
-  const dnsParam = url.searchParams.get('dns');
-
-  if (dnsParam) {
-    return handleWireGet(dnsParam, clientIp, upstreams, env, ctx);
-  }
-
-  const name = url.searchParams.get('name');
-  if (name) {
-    const type = url.searchParams.get('type') || 'A';
-    const dnssecOk = url.searchParams.get('do') === '1';
-    return handleJsonGet(name, type, dnssecOk, clientIp, upstreams, env, ctx);
-  }
-
-  return new Response('Missing dns or name parameter', { status: 400 });
-}
-
-/* ── Shared wireformat pipeline (GET ?dns= and POST) ───── */
-
-/**
- * Common wire path: abuse check → blocklist → cache → upstream → cache-fill.
- * `resolve` performs the upstream fetch on cache miss.
- */
-async function handleWireQuery(
-  queryBuffer: ArrayBuffer,
-  clientIp: string,
-  env: Env,
-  ctx: ExecutionContext,
-  resolve: () => Promise<{ response: Response; resolver: string; scoreHeader: string }>,
-): Promise<Response> {
-  const question = parseQuestion(queryBuffer);
-  const queryDomain = question && question.qname.length > 0 ? question.qname : null;
-
-  // 1. Abuse protection — synchronous, in-memory, checks AND records
-  const abuse = checkWireAbuse(clientIp, queryDomain, queryBuffer);
-  if (!abuse.allowed) {
-    ctx.waitUntil(recordQuery(env.BLOCKLIST, { blocked: false, cached: false, abused: true }));
-    return abuse.response!;
-  }
-
-  // 2. Blocklist
-  if (queryDomain && await isBlocked(queryDomain, env.BLOCKLIST)) {
-    ctx.waitUntil(recordQuery(env.BLOCKLIST, { blocked: true, cached: false }));
-    return buildBlockedWireResponse(queryBuffer);
-  }
-
-  // 3. Cache lookup (only for parseable questions)
-  let cacheParts: WireCacheKeyParts | null = null;
-  if (question) {
-    cacheParts = {
-      qname: question.qname,
-      qtype: question.qtype,
-      qclass: question.qclass,
-      dnssecOk: parseEdnsDoFlag(queryBuffer),
-      cdFlag: parseCdFlag(queryBuffer),
-    };
-    const hit = await getCachedWireResponse(cacheParts, queryBuffer);
-    if (hit) {
-      ctx.waitUntil(recordQuery(env.BLOCKLIST, { blocked: false, cached: true }));
-      return hit;
+async function readQuery(request: Request, url: URL, privacy: boolean): Promise<JsonQuery | WireQuery | Response | null> {
+  if (request.method === 'POST') {
+    const mime = request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+    if (mime !== 'application/dns-message') return new Response('Unsupported Media Type', { status: 415 });
+    try {
+      return parseWireQuery(await readBounded(request, MAX_DNS_BYTES), privacy);
+    } catch {
+      return new Response('Invalid DNS message size', { status: 413 });
     }
   }
-
-  // 4. Upstream resolve
-  ctx.waitUntil(recordQuery(env.BLOCKLIST, { blocked: false, cached: false }));
-  const { response: res, resolver, scoreHeader } = await resolve();
-
-  // 5. Buffer the body so we can cache it and return it
-  const body = await res.arrayBuffer();
-  if (cacheParts && res.ok) {
-    ctx.waitUntil(cacheWireResponse(cacheParts, body));
-  }
-
-  return new Response(body, {
-    status: res.status,
-    headers: dnsWireHeaders(resolver, scoreHeader, abuse.flag),
-  });
+  const p = url.searchParams;
+  for (const key of ['name', 'type', 'dns', 'do', 'cd']) if (p.getAll(key).length > 1) return null;
+  const param = p.get('dns');
+  if (param === null) return parseJsonQuery(p);
+  if (p.has('name') || p.has('type') || p.has('do') || p.has('cd')) return null;
+  const message = decodeDnsParam(param);
+  return message && parseWireQuery(message, privacy);
 }
 
-/* ── Wireformat GET (?dns=) ────────────────────────────── */
-
-async function handleWireGet(
-  dnsParam: string,
-  clientIp: string,
-  upstreams: DnsUpstream[],
-  env: Env,
-  ctx: ExecutionContext,
+async function serveQuery(
+  query: JsonQuery | WireQuery, request: Request, upstreams: DnsUpstream[],
+  privacy: boolean, env: Env, ctx: ExecutionContext,
 ): Promise<Response> {
-  const queryBuffer = decodeDnsParam(dnsParam);
-
-  if (!queryBuffer) {
-    // Undecodable base64 — still rate-limit the caller, then pass through
-    const abuse = checkWireAbuse(clientIp, null, new ArrayBuffer(0));
-    if (!abuse.allowed) return abuse.response!;
-
-    ctx.waitUntil(recordQuery(env.BLOCKLIST, { blocked: false, cached: false }));
-    const { response: res, resolver, scoreHeader } = await resolveWireGet(dnsParam, upstreams);
-    return new Response(res.body, {
-      status: res.status,
-      headers: dnsWireHeaders(resolver, scoreHeader, abuse.flag),
-    });
+  const clientIp = getClientIp(request);
+  const wire = 'buffer' in query;
+  const domain = wire ? query.qname : query.name;
+  const abuse = wire ? checkWireAbuse(clientIp, domain, query.buffer) : checkJsonAbuse(clientIp, domain, query.type);
+  function count(blocked: boolean, cached: boolean, abused = false) {
+    if (env.STATS_ENABLED === 'false') return;
+    ctx.waitUntil(recordQuery(env.BLOCKLIST, { blocked, cached, abused }, env.STATS_STORE));
   }
-
-  return handleWireQuery(queryBuffer, clientIp, env, ctx, () =>
-    resolveWireGet(dnsParam, upstreams),
-  );
-}
-
-/* ── JSON GET (?name=&type=) ───────────────────────────── */
-
-async function handleJsonGet(
-  name: string,
-  type: string,
-  dnssecOk: boolean,
-  clientIp: string,
-  upstreams: DnsUpstream[],
-  env: Env,
-  ctx: ExecutionContext,
-): Promise<Response> {
-  // 1. Abuse protection — synchronous, in-memory, checks AND records
-  const abuse = checkJsonAbuse(clientIp, name, type);
   if (!abuse.allowed) {
-    ctx.waitUntil(recordQuery(env.BLOCKLIST, { blocked: false, cached: false, abused: true }));
+    count(false, false, true);
     return abuse.response!;
   }
 
-  // 2. Blocklist
-  if (await isBlocked(name, env.BLOCKLIST)) {
-    ctx.waitUntil(recordQuery(env.BLOCKLIST, { blocked: true, cached: false }));
-    return buildBlockedJsonResponse();
+  const decision = domain && domain !== '.' && await explainDomain(domain, env.BLOCKLIST, ctx);
+  if (decision && decision.blocked) {
+    count(true, false);
+    const ede = decision.source === 'manual' || decision.source === 'focus' ? 17 : 15;
+    const blocked = wire
+      ? buildLocalWireResponse(query.buffer, 3, env.EXTENDED_ERRORS === 'true' ? ede : undefined)
+      : buildBlockedJsonResponse();
+    blocked.headers.set('Cache-Control', 'no-store');
+    blocked.headers.set('X-Cache', 'BYPASS');
+    blocked.headers.set('X-Abuse-Flag', abuse.flag);
+    return blocked;
   }
 
-  // 3. Cache
-  const cached = await getCachedResponse(name, type, dnssecOk);
-  if (cached) {
-    ctx.waitUntil(recordQuery(env.BLOCKLIST, { blocked: false, cached: true }));
-    return cached;
+  const key = cacheKey(query, upstreams, privacy);
+  const hit = await cachedAnswer(key, query, getScoreHeader(upstreams), abuse.flag);
+  if (hit) {
+    count(false, true);
+    return hit;
   }
 
-  // 4. Upstream resolve + cache fill
-  const { body, response: res, resolver, scoreHeader } = await resolveJson(name, type, upstreams, dnssecOk);
-  ctx.waitUntil(cacheResponse(name, type, res, body, dnssecOk));
-  ctx.waitUntil(recordQuery(env.BLOCKLIST, { blocked: false, cached: false }));
-
-  return new Response(body, {
-    headers: dnsJsonHeaders(resolver, scoreHeader, abuse.flag),
-  });
-}
-
-/* ── DNS POST handler ──────────────────────────────────── */
-
-async function handleDnsPost(
-  request: Request,
-  clientIp: string,
-  upstreams: DnsUpstream[],
-  env: Env,
-  ctx: ExecutionContext,
-): Promise<Response> {
-  const body = await request.arrayBuffer();
-  return handleWireQuery(body, clientIp, env, ctx, () =>
-    resolveWirePost(body, upstreams),
-  );
+  let body: string | ArrayBuffer;
+  let ttl: number;
+  let resolver: string;
+  let score: string;
+  if (wire) {
+    const r = await resolveWire(query, request.method === 'POST', upstreams, key);
+    body = ageWire(r.info.bytes, r.info.metadata, query, r.age);
+    ttl = lifetime(r.info.metadata, r.age, r.response);
+    resolver = r.resolver;
+    score = r.scoreHeader;
+  } else {
+    const r = await resolveJson(query.name, query.type, upstreams, query.dnssecOk, query.cdFlag, privacy, key);
+    body = ageJson(r.info, r.age);
+    ttl = lifetime(r.info, r.age, r.response);
+    resolver = r.resolver;
+    score = r.scoreHeader;
+  }
+  if (ttl > 0) ctx.waitUntil(storeAnswer(key, body, ttl, resolver));
+  count(false, false);
+  return dnsReply(body, ttl, resolver, score, abuse.flag);
 }

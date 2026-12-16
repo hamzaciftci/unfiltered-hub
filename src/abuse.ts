@@ -27,7 +27,7 @@
  * Adds X-Abuse-Flag header: "clean" | "suspicious" | "rate_limited"
  */
 
-import { parseQueryMeta } from './dnsWire';
+import { parseQueryMeta, buildLocalWireResponse } from './dnsWire';
 
 /* ── Types ─────────────────────────────────────────────── */
 
@@ -148,39 +148,9 @@ function buildRefusedJsonResponse(flag: AbuseFlag): Response {
  * Copies query ID + question, sets RCODE=5.
  */
 function buildRefusedWireResponse(queryBuffer: ArrayBuffer, flag: AbuseFlag): Response {
-  const query = new Uint8Array(queryBuffer);
-
-  if (query.length < 12) {
-    return new Response('Invalid DNS query', {
-      status: 400,
-      headers: { 'X-Abuse-Flag': flag },
-    });
-  }
-
-  const response = new Uint8Array(query.length);
-  response.set(query);
-
-  // Byte 2: QR=1, RD=1 → 0x81
-  response[2] = 0x81;
-  // Byte 3: RA=1, RCODE=5 (REFUSED) → 0x85
-  response[3] = 0x85;
-  // ANCOUNT = 0
-  response[6] = 0;
-  response[7] = 0;
-  // NSCOUNT = 0
-  response[8] = 0;
-  response[9] = 0;
-  // ARCOUNT = 0
-  response[10] = 0;
-  response[11] = 0;
-
-  return new Response(response, {
-    headers: {
-      'Content-Type': 'application/dns-message',
-      'Access-Control-Allow-Origin': '*',
-      'X-Abuse-Flag': flag,
-    },
-  });
+  const response = buildLocalWireResponse(queryBuffer, 5);
+  response.headers.set('X-Abuse-Flag', flag);
+  return response;
 }
 
 /**

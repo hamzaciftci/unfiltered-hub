@@ -1,232 +1,77 @@
-/**
- * UnfilteredHub — DNS Cache Layer
- * Uses Cloudflare Workers Cache API to cache DNS responses.
- * Reduces upstream requests and improves response times.
- *
- * Two independent cache families:
- *   1. JSON responses (?name=&type=)          — key: json/{qname}/{qtype}?do=
- *   2. Wireformat responses (?dns= / POST)    — key: wire/{qname}/{qtype}/{qclass}?do=&cd=
- *
- * Wireformat notes:
- *   - Cached bytes keep the ORIGINAL requester's transaction ID, so every
- *     cache hit rewrites bytes 0-1 to the current request's ID (withRequestId).
- *   - Only NOERROR and NXDOMAIN responses are cached.
- *   - Negative answers (NXDOMAIN or zero answers) get a short TTL clamp.
- */
+/** Shared TTL policy for DNS wire and JSON. Never extend an upstream lifetime. */
+import { ageJson, inspectJsonAnswer, type JsonQuery } from './dnsJson';
+import { ageWire, inspectWireAnswer, type AnswerLifetime, type WireQuery } from './dnsWire';
+import type { DnsUpstream } from './resolver';
 
-import {
-  extractMinTtlFromWire,
-  getAnswerCount,
-  getRcode,
-  withRequestId,
-} from './dnsWire';
+type Query = JsonQuery | WireQuery;
 
-const CACHE_PREFIX = 'https://dns-cache.unfilteredhub.com/';
-const MIN_TTL = 60;      // Minimum cache: 60 seconds
-const MAX_TTL = 3600;    // Maximum cache: 1 hour
-const DEFAULT_TTL = 300; // Default if no TTL found: 5 minutes
-
-/** Negative answers (NXDOMAIN / NODATA) are cached briefly */
-const NEG_MIN_TTL = 30;
-const NEG_MAX_TTL = 300;
-
-/* ── JSON cache ────────────────────────────────────────── */
-
-/**
- * Build a deterministic cache key URL from domain, query type, and DNSSEC DO flag.
- * DO=1 and DO=0 get separate cache entries so the AD flag in cached responses
- * stays consistent with what the client requested.
- */
-function cacheKey(domain: string, type: string, dnssecOk: boolean): string {
-  return `${CACHE_PREFIX}json/${domain.toLowerCase()}/${type.toUpperCase()}?do=${dnssecOk ? 1 : 0}`;
+export function cacheKey(query: Query, providers: DnsUpstream[], privacy: boolean): string {
+  const policy = providers.map(u => u.name).join('-') || 'none';
+  const parts = 'buffer' in query
+    ? ['wire', query.qname, query.qtype, query.qclass, +query.edns, query.flags, +query.privateOptions]
+    : ['json', query.name === '.' ? '_root.' : query.name, query.type];
+  return 'https://dns-cache.unfilteredhub.com/v3/' +
+    [policy, +privacy, ...parts, +query.dnssecOk, +query.cdFlag].map(String).map(encodeURIComponent).join('/');
 }
 
-/**
- * Try to get a cached DNS JSON response.
- * Returns the cached Response or null if not found.
- */
-export async function getCachedResponse(
-  domain: string,
-  type: string,
-  dnssecOk: boolean = false,
-): Promise<Response | null> {
+export function lifetime(info: AnswerLifetime, age: number, response: Response): number {
+  if (!info.shareable || !Number.isFinite(info.minTtl)) return 0;
+  const cc = response.headers.get('Cache-Control') ?? '';
+  if (/\b(?:no-store|no-cache|private)\b/i.test(cc)) return 0;
+  const httpLimit = cc.match(/\bs-maxage=(\d+)/i) ?? cc.match(/\bmax-age=(\d+)/i);
+  const cap = info.negative ? Math.min(info.soa ?? 0, 300) : 3600;
+  return Math.max(0, Math.min(cap, info.minTtl, Number(httpLimit?.[1] ?? Infinity)) - age);
+}
+
+export function dnsReply(
+  body: string | ArrayBuffer, ttl: number, resolver: string, score: string, flag: string, hit = false,
+): Response {
+  return new Response(body, { headers: {
+    'Content-Type': typeof body === 'string' ? 'application/dns-json' : 'application/dns-message',
+    'Access-Control-Allow-Origin': '*',
+    'Cache-Control': ttl ? 'max-age=' + ttl : 'no-store',
+    'X-Cache': hit ? 'HIT' : 'MISS',
+    'X-Cache-TTL': String(ttl),
+    'X-Resolver': resolver,
+    'X-Resolver-Score': score,
+    'X-Abuse-Flag': flag,
+  } });
+}
+
+export async function storeAnswer(key: string, body: string | ArrayBuffer, ttl: number, resolver: string) {
+  if (ttl <= 0) return;
   try {
-    const cache = caches.default;
-    const key = cacheKey(domain, type, dnssecOk);
-    const cached = await cache.match(key);
-    if (cached) {
-      // Clone and add cache-hit header
-      const headers = new Headers(cached.headers);
-      headers.set('X-Cache', 'HIT');
-      return new Response(cached.body, {
-        status: cached.status,
-        headers,
-      });
-    }
-  } catch {
-    // Cache API unavailable (e.g., in local dev), skip silently
-  }
-  return null;
+    await caches.default.put(key, new Response(body, { headers: {
+      'Cache-Control': 's-maxage=' + ttl,
+      'X-Cache-TTL': String(ttl),
+      'X-Stored-At': String(Date.now()),
+      'X-Resolver': resolver,
+    } }));
+  } catch { /* The upstream response is still usable when Cache API is unavailable. */ }
 }
 
-/**
- * Store a DNS JSON response in cache.
- * Extracts TTL from the JSON DNS response to set cache duration.
- * Must be called with a cloned response body.
- */
-export async function cacheResponse(
-  domain: string,
-  type: string,
-  response: Response,
-  responseBody: string,
-  dnssecOk: boolean = false,
-): Promise<void> {
+export async function cachedAnswer(key: string, query: Query, score: string, flag: string): Promise<Response | null> {
+  if ('buffer' in query && query.privateOptions) return null;
   try {
-    const cache = caches.default;
-    const key = cacheKey(domain, type, dnssecOk);
-
-    // Extract TTL from DNS JSON response
-    const ttl = extractJsonTTL(responseBody);
-
-    const headers = new Headers(response.headers);
-    headers.set('Cache-Control', `s-maxage=${ttl}`);
-    headers.set('X-Cache', 'MISS');
-    headers.set('X-Cache-TTL', ttl.toString());
-
-    const cacheableResponse = new Response(responseBody, {
-      status: response.status,
-      headers,
-    });
-
-    await cache.put(key, cacheableResponse);
-  } catch {
-    // Cache write failure is non-critical, skip silently
-  }
-}
-
-/**
- * Extract the minimum TTL from a DNS JSON response.
- * Looks at Answer, Authority, and Additional sections.
- */
-function extractJsonTTL(responseBody: string): number {
-  try {
-    const data = JSON.parse(responseBody);
-    let minTTL = MAX_TTL;
-    let found = false;
-
-    for (const section of ['Answer', 'Authority', 'Additional']) {
-      const records = data[section];
-      if (Array.isArray(records)) {
-        for (const record of records) {
-          if (typeof record.TTL === 'number') {
-            minTTL = Math.min(minTTL, record.TTL);
-            found = true;
-          }
-        }
-      }
-    }
-
-    // Negative answers (NXDOMAIN or empty) → short TTL
-    const isNegative = data.Status === 3
-      || !Array.isArray(data.Answer)
-      || data.Answer.length === 0;
-    if (isNegative) {
-      const base = found ? minTTL : NEG_MAX_TTL;
-      return Math.max(NEG_MIN_TTL, Math.min(NEG_MAX_TTL, base));
-    }
-
-    if (!found) return DEFAULT_TTL;
-
-    // Clamp between min and max
-    return Math.max(MIN_TTL, Math.min(MAX_TTL, minTTL));
-  } catch {
-    return DEFAULT_TTL;
-  }
-}
-
-/* ── Wireformat cache ──────────────────────────────────── */
-
-export interface WireCacheKeyParts {
-  qname: string;
-  qtype: number;
-  qclass: number;
-  /** EDNS DO flag — separates DNSSEC-aware entries */
-  dnssecOk: boolean;
-  /** CD (checking disabled) header flag */
-  cdFlag: boolean;
-}
-
-function wireCacheKey(p: WireCacheKeyParts): string {
-  return `${CACHE_PREFIX}wire/${p.qname.toLowerCase()}/${p.qtype}/${p.qclass}`
-    + `?do=${p.dnssecOk ? 1 : 0}&cd=${p.cdFlag ? 1 : 0}`;
-}
-
-/**
- * Try to get a cached wireformat DNS response.
- * On hit, the response bytes are stamped with the CURRENT request's
- * transaction ID before returning (RFC 1035: the ID must echo the query).
- */
-export async function getCachedWireResponse(
-  parts: WireCacheKeyParts,
-  requestBuffer: ArrayBuffer,
-): Promise<Response | null> {
-  try {
-    const cache = caches.default;
-    const cached = await cache.match(wireCacheKey(parts));
+    const cached = await caches.default.match(key);
     if (!cached) return null;
-
-    const bytes = new Uint8Array(await cached.arrayBuffer());
-    if (bytes.length < 12) return null;
-
-    const headers = new Headers(cached.headers);
-    headers.set('X-Cache', 'HIT');
-
-    return new Response(withRequestId(bytes, requestBuffer), {
-      status: cached.status,
-      headers,
-    });
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Store a wireformat DNS response in cache.
- * Caches only NOERROR (0) and NXDOMAIN (3) responses.
- * TTL comes from the minimum record TTL in the response, clamped to
- * [MIN_TTL, MAX_TTL] for positive and [NEG_MIN_TTL, NEG_MAX_TTL] for
- * negative answers.
- */
-export async function cacheWireResponse(
-  parts: WireCacheKeyParts,
-  responseBuffer: ArrayBuffer,
-): Promise<void> {
-  try {
-    const rcode = getRcode(responseBuffer);
-    if (rcode !== 0 && rcode !== 3) return;
-
-    const extracted = extractMinTtlFromWire(responseBuffer);
-    const isNegative = rcode === 3 || getAnswerCount(responseBuffer) === 0;
-
-    let ttl: number;
-    if (isNegative) {
-      ttl = Math.max(NEG_MIN_TTL, Math.min(NEG_MAX_TTL, extracted ?? NEG_MAX_TTL));
+    const ttl = Number(cached.headers.get('X-Cache-TTL'));
+    const resolver = cached.headers.get('X-Resolver');
+    const stored = Number(cached.headers.get('X-Stored-At'));
+    const age = Math.max(Math.floor((Date.now() - stored) / 1000), Number(cached.headers.get('Age')));
+    if (!resolver || !Number.isSafeInteger(ttl) || !Number.isSafeInteger(age)
+        || age < 0 || ttl <= age || stored > Date.now()) return null;
+    let body: string | ArrayBuffer;
+    if ('buffer' in query) {
+      const bytes = await cached.arrayBuffer();
+      const info = inspectWireAnswer(bytes, query, true);
+      if (!info?.shareable) return null;
+      body = ageWire(bytes, info, query, age);
     } else {
-      ttl = Math.max(MIN_TTL, Math.min(MAX_TTL, extracted ?? DEFAULT_TTL));
+      const info = inspectJsonAnswer(await cached.text(), query);
+      if (!info) return null;
+      body = ageJson(info, age);
     }
-
-    const cacheable = new Response(responseBuffer, {
-      headers: {
-        'Content-Type': 'application/dns-message',
-        'Access-Control-Allow-Origin': '*',
-        'Cache-Control': `s-maxage=${ttl}`,
-        'X-Cache': 'MISS',
-        'X-Cache-TTL': ttl.toString(),
-      },
-    });
-
-    await caches.default.put(wireCacheKey(parts), cacheable);
-  } catch {
-    // Cache write failure is non-critical, skip silently
-  }
+    return dnsReply(body, ttl - age, resolver, score, flag, true);
+  } catch { return null; }
 }

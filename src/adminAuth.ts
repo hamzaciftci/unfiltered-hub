@@ -4,6 +4,12 @@
  * optional HMAC signed requests, IP whitelist, replay protection.
  */
 
+import { readBounded } from './resolver';
+
+export function adminBodyLimit(url: URL) {
+  return url.pathname === '/admin/rules/import' ? 8 * 1024 * 1024 : 1024 * 1024;
+}
+
 /* ── Constant-time string comparison ────────────────────── */
 
 /**
@@ -37,8 +43,12 @@ export function secureCompare(a: string, b: string): boolean {
  */
 export function parseAllowedIps(envValue?: string): Set<string> | null {
   if (!envValue || envValue.trim() === '') return null;
-  const ips = envValue.split(',').map(ip => ip.trim()).filter(ip => ip.length > 0);
-  return ips.length > 0 ? new Set(ips) : null;
+  const ips = envValue
+    .split(',')
+    .map((ip) => ip.trim())
+    .filter((ip) => ip.length > 0);
+  // A nonempty but malformed restriction must not widen access.
+  return new Set(ips);
 }
 
 /**
@@ -72,7 +82,7 @@ async function importHmacKey(secret: string): Promise<CryptoKey> {
  */
 async function hmacSign(key: CryptoKey, message: string): Promise<string> {
   const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(message));
-  return [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, '0')).join('');
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export interface HmacVerifyResult {
@@ -80,17 +90,8 @@ export interface HmacVerifyResult {
   error?: string;
 }
 
-/**
- * Verify an HMAC-signed admin request.
- *
- * Expected headers:
- *   X-Timestamp: Unix epoch in seconds (string)
- *   X-Signature: HMAC-SHA256( ADMIN_KEY, "{method}:{path}:{timestamp}" ) as hex
- *
- * Protections:
- *   1. Timestamp must be within 5 minutes of server time (replay protection)
- *   2. Signature must match exactly (constant-time via subtle.verify)
- */
+// Bounded replay guard for this isolate. Timestamp alone is not a nonce.
+const usedNonces = new Map<string, number>();
 export async function verifyHmac(
   request: Request,
   url: URL,
@@ -98,42 +99,42 @@ export async function verifyHmac(
 ): Promise<HmacVerifyResult> {
   const timestamp = request.headers.get('X-Timestamp');
   const signature = request.headers.get('X-Signature');
-
-  // Both headers are optional — if absent, HMAC auth is not attempted
-  if (!timestamp && !signature) {
-    return { valid: false, error: 'no_hmac_headers' };
-  }
-
-  if (!timestamp || !signature) {
-    return { valid: false, error: 'X-Timestamp and X-Signature headers are both required for HMAC auth' };
-  }
-
-  // ── Timestamp validation (replay protection) ────────
-  const ts = parseInt(timestamp, 10);
-  if (isNaN(ts)) {
-    return { valid: false, error: 'X-Timestamp must be a Unix epoch in seconds' };
-  }
-
-  const now = Math.floor(Date.now() / 1000);
-  const drift = Math.abs(now - ts);
-  if (drift > HMAC_MAX_AGE_MS / 1000) {
-    return { valid: false, error: `Request expired. Timestamp drift: ${drift}s (max ${HMAC_MAX_AGE_MS / 1000}s)` };
-  }
-
-  // ── Signature verification ──────────────────────────
-  const method = request.method.toUpperCase();
-  const path = url.pathname;
-  const message = `${method}:${path}:${timestamp}`;
-
+  const nonce = request.headers.get('X-Nonce');
+  if (!timestamp && !signature && !nonce) return { valid: false, error: 'no_hmac_headers' };
+  const denied = { valid: false, error: 'Invalid or expired signature' };
+  if (
+    !timestamp ||
+    !/^\d{10}$/.test(timestamp) ||
+    !nonce ||
+    !/^[A-Za-z0-9_-]{16,64}$/.test(nonce) ||
+    !signature ||
+    !/^[0-9a-f]{64}$/.test(signature)
+  )
+    return denied;
+  const now = Date.now();
+  const signedAt = Number(timestamp) * 1000;
+  if (Math.abs(now - signedAt) > HMAC_MAX_AGE_MS) return denied;
   const key = await importHmacKey(adminKey);
-  const expected = await hmacSign(key, message);
-
-  // Constant-time comparison for the signature
-  if (!secureCompare(signature, expected)) {
-    return { valid: false, error: 'Invalid signature' };
+  let body: ArrayBuffer;
+  try {
+    body = request.body ? await readBounded(request.clone(), adminBodyLimit(url)) : new ArrayBuffer(0);
+  } catch {
+    return denied;
   }
-
+  const digest = await crypto.subtle.digest('SHA-256', body);
+  const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const msg = [request.method.toUpperCase(), url.pathname + url.search, timestamp, nonce, hash].join(':');
+  if (!secureCompare(signature, await hmacSign(key, msg))) return denied;
+  for (const [id, expires] of usedNonces) if (expires < now) usedNonces.delete(id);
+  if (usedNonces.size >= 4096 || usedNonces.has(nonce)) return denied;
+  usedNonces.set(nonce, signedAt + HMAC_MAX_AGE_MS);
   return { valid: true };
+}
+
+/** The platform limiter receives only a service-scoped pseudonym, never a raw IP. */
+export async function adminClientKey(ip: string, adminKey?: string): Promise<string> {
+  if (!adminKey || isWeakAdminKey(adminKey)) return 'disabled';
+  return hmacSign(await importHmacKey(adminKey), 'admin-limit:' + ip);
 }
 
 /* ── Weak key rejection ─────────────────────────────────── */
@@ -162,7 +163,13 @@ const WEAK_KEYS = new Set([
  * `wrangler secret put ADMIN_KEY`.
  */
 export function isWeakAdminKey(key: string): boolean {
-  return key.length < MIN_KEY_LENGTH || WEAK_KEYS.has(key.toLowerCase());
+  return (
+    key.trim().length < MIN_KEY_LENGTH ||
+    key.trim() !== key ||
+    new Set(key).size < 5 ||
+    WEAK_KEYS.has(key.toLowerCase()) ||
+    /^(?:changeme|password|test-secret|your-admin-key|replace[-_ ]?me)/i.test(key)
+  );
 }
 
 /* ── Auth result type ───────────────────────────────────── */
@@ -180,7 +187,7 @@ export interface AdminAuthResult {
  *   1. Reject if API key sent via query parameter (400)
  *   2. Check IP whitelist (403)
  *   3. Try X-API-Key header (constant-time compare)
- *   4. Try HMAC signed request (X-Timestamp + X-Signature)
+ *   4. Try HMAC signed request (X-Timestamp + X-Nonce + X-Signature)
  *   5. Reject if neither method succeeded (401)
  */
 export async function authenticateAdmin(
@@ -209,8 +216,9 @@ export async function authenticateAdmin(
       authAttemptFailed: false,
       response: Response.json(
         {
-          error: 'ADMIN_KEY is too weak (default or under 16 chars). '
-            + 'Set a strong secret: npx wrangler secret put ADMIN_KEY',
+          error:
+            'ADMIN_KEY is too weak (default or under 16 chars). ' +
+            'Set a strong secret: npx wrangler secret put ADMIN_KEY',
         },
         { status: 503 },
       ),
@@ -218,7 +226,7 @@ export async function authenticateAdmin(
   }
 
   // ── 1. Reject query-param auth attempts ─────────────
-  if (url.searchParams.has('key') || url.searchParams.has('api_key') || url.searchParams.has('apikey')) {
+  if ([...url.searchParams.keys()].some((k) => /^(api[-_]?)?key$/i.test(k))) {
     return {
       authenticated: false,
       authAttemptFailed: true,

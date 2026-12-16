@@ -2,6 +2,15 @@ name = "unfilteredhub-doh"
 main = "src/index.ts"
 compatibility_date = "2024-12-01"
 
+# Deliberately opt out of per-request logs and traces for DNS traffic.
+[observability]
+enabled = false
+[observability.logs]
+enabled = false
+invocation_logs = false
+[observability.traces]
+enabled = false
+
 # ── KV Namespace: Blocklist ──
 # Önce KV namespace oluştur:
 #   npx wrangler kv namespace create BLOCKLIST
@@ -9,6 +18,25 @@ compatibility_date = "2024-12-01"
 # [[kv_namespaces]]
 # binding = "BLOCKLIST"
 # id = "BURAYA_KV_NAMESPACE_ID"
+
+# Optional coordinated editing and idempotent statistics. Requires BLOCKLIST.
+# Enable the two bindings and the migration together on a new installation.
+# Review any existing migrations and backup the snapshot before upgrading.
+# [[durable_objects.bindings]]
+# name = "RULE_STORE"
+# class_name = "RuleStore"
+# [[durable_objects.bindings]]
+# name = "STATS_STORE"
+# class_name = "StatsStore"
+# [[migrations]]
+# tag = "v3-sqlite"
+# new_sqlite_classes = ["RuleStore", "StatsStore"]
+
+# Optional additional per-location admin limit. Choose a namespace for this Worker.
+# [[ratelimits]]
+# name = "ADMIN_LIMITER"
+# namespace_id = "1001"
+# simple = { limit = 60, period = 60 }
 
 # ── Admin API Key (SECRET — asla bu dosyaya yazma!) ──
 # Production:
@@ -23,6 +51,12 @@ compatibility_date = "2024-12-01"
 # veya 16 karakterden kısa) runtime'da reddedilir — admin API kapalı kalır.
 
 [vars]
+PUBLIC_STATS = "false"
+STATS_ENABLED = "true"
+# RULE_SEED_SHA256 = "..." # Optional digest of the exact legacy KV value on first initialization
+DNS_PRIVACY = "true"
+EXTENDED_ERRORS = "false"
+UPSTREAM_STRICT = "false"
 # ADMIN_ALLOWED_IPS = "1.2.3.4,5.6.7.8"  # İsteğe bağlı: Admin erişimine izin verilen IP'ler
 # UPSTREAM = "google,cloudflare,quad9"    # Varsayılan: Cloudflare → Google → Quad9
 

@@ -1,433 +1,174 @@
-/**
- * UnfilteredHub — Admin Dashboard UI
- * Visual web interface for monitoring stats and managing blocklist.
- *
- * Security: API key is never embedded in HTML or URL.
- * User enters key via login form → stored in sessionStorage → sent via X-API-Key header.
- */
+import type { Lang } from './utils';
+import { translate, page } from './ui';
+import { dashboardScript } from './uiAdmin';
 
-import { UPSTREAMS } from './resolver';
+const css = `
+.login{margin:3vh auto;width:min(100%,29rem)}
+.login button{width:100%}
+.manage{gap:.45rem}
+.manage button{border:1px solid var(--line);background:transparent;padding:.55rem .8rem}
+.manage [aria-pressed=true]{color:white;background:var(--green)}
+#message:not(:empty){position:sticky;z-index:2;top:.7rem;padding:.9rem 1rem;background:#183d38;color:white;box-shadow:0 .3rem 1rem #0002;border-radius:.6rem}
+#message.bad:not(:empty){background:#8c381f}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.7rem}
+.metrics>div{padding:1.1rem;background:white;border:1px solid var(--line);border-radius:.9rem;display:grid;gap:.35rem}
+.metrics b{font-size:1.6rem;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.history{display:grid;gap:.6rem}
+.history>div{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}
+.history meter{flex:1 1 3rem;width:100%;height:1.25rem;accent-color:var(--green)}
+.daylist{display:flex;gap:.5rem;flex-wrap:wrap}
+.daylist label{display:flex;align-items:center;font-size:.92rem;padding:.5rem;border:1px solid var(--line);border-radius:.5rem}
+.window{background:var(--paper);padding:1rem;border-radius:1rem}
+.inline{display:flex;align-items:center;gap:.4rem}
+[data-screen]{scroll-margin-top:5rem}
+#preview{border-color:#589487;scroll-margin-top:5rem}
+.change{display:grid;grid-template-columns:1fr 1fr;gap:.7rem;padding:1rem 0;border-top:1px solid var(--line)}
+.change b{grid-column:1/-1}
+.change>div{display:grid;gap:.2rem;align-content:start}
+.change .after{color:var(--green)}
+@media(max-width:32rem){.change{grid-template-columns:1fr}}
+`;
 
-export function generateDashboard(): string {
-  const resolverList = UPSTREAMS.map(u => `"${u.name}"`).join(', ');
+export function generateDashboard(lang: Lang = 'en'): string {
+  const t = translate(lang);
+  const title = t('Yönetim paneli','Admin dashboard');
+  const noData = t('Veri yok','No data');
+  const preview = t('Etkisini önizle','Preview changes');
+  const sections = {
+    overview: t('Özet','Overview'), rules:t('Kural denetimi','Rule check'),
+    lists:t('Listeler','Lists'), policy:t('Profiller ve odak','Profiles & focus'),
+  };
+  const labels = [
+    ['totalQueries',t('Sorgu','Queries')], ['blockedQueries',t('Engel','Blocked')],
+    ['cachedQueries',t('Önbellek isabeti','Cache hits')], ['errorRate',t('Hata oranı','Error rate')],
+  ];
+  const days = t('Pzt Sal Çar Per Cum Cmt Paz','Mon Tue Wed Thu Fri Sat Sun').split(' ');
+  return page(lang, '/admin/dashboard', title, `
+<form class="card stack login" id="login" method="post" autocomplete="off">
+<div class="grid"><span class="eyebrow">UnfilteredHub · Admin</span><h1>${title}</h1>
+<p>${t('Anahtar yalnızca bu sayfanın belleğinde kalır. 15 dakika işlem yapmazsanız veya sayfayı yenilerseniz oturum kapanır.',
+    'The key stays in page memory only. Refreshing or 15 minutes of inactivity signs you out.')}</p></div>
+<label>${t('Yönetici anahtarı','Admin key')}<input id="loginKeyInput" type="password" autocomplete="off" required></label>
+<button id="loginBtn" class="primary">${t('Oturum aç','Sign in')} →</button>
+<p id="loginError" role="alert" class="error"></p>
+</form>
 
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>UnfilteredHub — Dashboard</title>
-<style>
-*{margin:0;padding:0;box-sizing:border-box}
-:root{
-  --bg:#0a0a0f;--bg2:#12121a;--bg3:#1a1a2e;
-  --accent:#6c63ff;--accent2:#4ecdc4;--red:#ef4444;--green:#22c55e;--yellow:#eab308;
-  --text:#e0e0e0;--text2:#a0a0b0;--radius:12px;
-}
-body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
-a{color:var(--accent);text-decoration:none}
-
-/* Login */
-.login-overlay{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:2000}
-.login-box{background:var(--bg2);border:1px solid rgba(108,99,255,0.2);border-radius:var(--radius);padding:2.5rem;width:100%;max-width:400px;text-align:center}
-.login-box h2{font-size:1.3rem;font-weight:700;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:0.5rem}
-.login-box p{color:var(--text2);font-size:0.85rem;margin-bottom:1.5rem}
-.login-box input{width:100%;padding:0.7rem 1rem;border-radius:8px;border:1px solid rgba(108,99,255,0.3);background:var(--bg);color:var(--text);font-size:0.95rem;font-family:monospace;margin-bottom:1rem}
-.login-box input:focus{outline:none;border-color:var(--accent)}
-.login-box button{width:100%;padding:0.7rem;border-radius:8px;border:none;background:var(--accent);color:#fff;font-size:0.95rem;font-weight:600;cursor:pointer;transition:background 0.2s}
-.login-box button:hover{background:#8b5cf6}
-.login-error{color:var(--red);font-size:0.85rem;margin-top:0.75rem;display:none}
-
-/* Layout */
-.dashboard{max-width:1200px;margin:0 auto;padding:2rem;display:none}
-.header{display:flex;justify-content:space-between;align-items:center;margin-bottom:2rem;flex-wrap:wrap;gap:1rem}
-.header h1{font-size:1.5rem;font-weight:700;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
-.header-right{display:flex;align-items:center;gap:0.75rem}
-.header .badge{background:var(--bg3);padding:0.3rem 0.8rem;border-radius:20px;font-size:0.75rem;color:var(--accent2)}
-.logout-btn{background:none;border:1px solid rgba(239,68,68,0.4);color:var(--red);padding:0.3rem 0.8rem;border-radius:6px;cursor:pointer;font-size:0.75rem;transition:all 0.2s}
-.logout-btn:hover{background:rgba(239,68,68,0.1);border-color:var(--red)}
-
-/* Cards */
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;margin-bottom:2rem}
-.card{background:var(--bg2);border:1px solid rgba(108,99,255,0.1);border-radius:var(--radius);padding:1.5rem;transition:border-color 0.2s}
-.card:hover{border-color:rgba(108,99,255,0.3)}
-.card-label{font-size:0.8rem;color:var(--text2);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.5rem}
-.card-value{font-size:2rem;font-weight:700}
-.card-sub{font-size:0.8rem;color:var(--text2);margin-top:0.3rem}
-.card-value.green{color:var(--green)}
-.card-value.accent{color:var(--accent)}
-.card-value.accent2{color:var(--accent2)}
-.card-value.red{color:var(--red)}
-.card-value.yellow{color:var(--yellow)}
-
-/* Chart */
-.chart-section{background:var(--bg2);border:1px solid rgba(108,99,255,0.1);border-radius:var(--radius);padding:1.5rem;margin-bottom:2rem}
-.chart-title{font-size:1rem;font-weight:600;margin-bottom:1rem}
-.chart{display:flex;align-items:flex-end;gap:4px;height:200px;padding:0 0.5rem}
-.chart-bar-group{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px}
-.chart-bar{width:100%;border-radius:4px 4px 0 0;min-height:2px;transition:height 0.5s ease}
-.chart-bar.total{background:var(--accent);opacity:0.3}
-.chart-bar.blocked{background:var(--red);opacity:0.7}
-.chart-bar.cached{background:var(--accent2);opacity:0.7}
-.chart-label{font-size:0.65rem;color:var(--text2);margin-top:4px;text-align:center}
-.chart-legend{display:flex;gap:1.5rem;margin-top:1rem;justify-content:center}
-.legend-item{display:flex;align-items:center;gap:0.4rem;font-size:0.8rem;color:var(--text2)}
-.legend-dot{width:10px;height:10px;border-radius:2px}
-
-/* Blocklist section */
-.section{background:var(--bg2);border:1px solid rgba(108,99,255,0.1);border-radius:var(--radius);padding:1.5rem;margin-bottom:2rem}
-.section-title{font-size:1rem;font-weight:600;margin-bottom:1rem;display:flex;justify-content:space-between;align-items:center}
-.domain-list{max-height:300px;overflow-y:auto;font-family:'Courier New',monospace;font-size:0.85rem}
-.domain-item{padding:0.4rem 0;border-bottom:1px solid rgba(108,99,255,0.05);display:flex;justify-content:space-between;align-items:center}
-.domain-item:last-child{border-bottom:none}
-.domain-item button{background:var(--red);color:#fff;border:none;padding:0.2rem 0.6rem;border-radius:4px;cursor:pointer;font-size:0.75rem}
-.domain-item button:hover{opacity:0.8}
-
-/* Forms */
-.add-form{display:flex;gap:0.5rem;margin-bottom:1rem}
-.add-form input{flex:1;padding:0.6rem 1rem;border-radius:8px;border:1px solid rgba(108,99,255,0.3);background:var(--bg);color:var(--text);font-size:0.9rem}
-.add-form input:focus{outline:none;border-color:var(--accent)}
-.btn{padding:0.6rem 1.2rem;border-radius:8px;border:none;cursor:pointer;font-size:0.9rem;font-weight:600;transition:all 0.2s}
-.btn-primary{background:var(--accent);color:#fff}
-.btn-primary:hover{background:#8b5cf6}
-.btn-sm{padding:0.3rem 0.8rem;font-size:0.8rem}
-
-/* Resolvers */
-.resolver-list{display:flex;gap:0.75rem;flex-wrap:wrap}
-.resolver-badge{background:var(--bg3);border:1px solid rgba(108,99,255,0.15);padding:0.4rem 1rem;border-radius:8px;font-size:0.85rem;display:flex;align-items:center;gap:0.5rem}
-.resolver-badge .dot{width:8px;height:8px;border-radius:50%;background:var(--green)}
-
-/* Status */
-.status-bar{display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:2rem}
-.status-item{display:flex;align-items:center;gap:0.4rem;font-size:0.85rem;color:var(--text2)}
-.status-dot{width:8px;height:8px;border-radius:50%}
-.status-dot.ok{background:var(--green)}
-.status-dot.warn{background:var(--yellow)}
-.status-dot.err{background:var(--red)}
-
-/* Toast */
-.toast{position:fixed;bottom:2rem;right:2rem;background:var(--bg3);border:1px solid var(--accent);color:var(--text);padding:0.8rem 1.5rem;border-radius:8px;font-size:0.9rem;display:none;z-index:1000;animation:slideUp 0.3s ease}
-@keyframes slideUp{from{transform:translateY(20px);opacity:0}to{transform:translateY(0);opacity:1}}
-
-/* Loading */
-.loading{text-align:center;padding:2rem;color:var(--text2)}
-.spinner{display:inline-block;width:20px;height:20px;border:2px solid var(--accent);border-top-color:transparent;border-radius:50%;animation:spin 0.6s linear infinite;margin-right:0.5rem;vertical-align:middle}
-@keyframes spin{to{transform:rotate(360deg)}}
-
-@media(max-width:600px){.dashboard{padding:1rem}.cards{grid-template-columns:1fr 1fr}.login-box{margin:1rem}}
-</style>
-</head>
-<body>
-
-<!-- Login overlay -->
-<div class="login-overlay" id="loginOverlay">
-  <div class="login-box">
-    <h2>UnfilteredHub</h2>
-    <p>Enter your Admin API Key to access the dashboard.</p>
-    <input type="password" id="loginKeyInput" placeholder="API Key" autocomplete="off" autofocus>
-    <button onclick="attemptLogin()">Sign In</button>
-    <div class="login-error" id="loginError"></div>
-  </div>
+<div id="dashboardMain" class="stack" hidden>
+<div class="split"><h1>${title}</h1>
+<div class="row"><button id="reload">${t('Yenile','Refresh')}</button><button id="logout">${t('Çıkış','Sign out')}</button></div></div>
+<div class="row manage" role="group" aria-label="${t('Panel bölümleri','Dashboard sections')}">
+${Object.entries(sections).map(([id,label])=>`<button data-tab="${id}" aria-controls="${id}" aria-pressed="${id==='overview'}">${label}</button>`).join('')}</div>
+<div role="status" id="message"></div>
+<div role="alert" id="publicationConflict" class="card bad" hidden>
+<strong>${t('KV yayın çakışması','KV publication conflict')}</strong>
+<p>${t('Kuralların yayını durdu. Eski yazıcıyı kapatın, etkin listeyi kayıtlı sürümle karşılaştırın ve uyumsuzluk giderilince yenileyin. Bu sürede değişiklikler kaydedilemez.',
+    'Rule publication is paused. Disable the old writer, compare the active snapshot with the saved revision, then refresh after reconciling them. Changes cannot be saved until then.')}</p>
 </div>
 
-<!-- Dashboard (hidden until auth) -->
-<div class="dashboard" id="dashboardMain">
+<section class="grid" id="overview" data-screen>
+<div class="split"><h2>${t('Bugün','Today')} · UTC</h2><span class="tag" id="kvStatus"></span></div>
+<div class="metrics">${labels.map(([id,label]) => `<div><span>${label}</span><b id="${id}">${noData}</b></div>`).join('')}</div>
+<div class="pair">
+<article class="card grid"><h3>${t('Son 7 gün · Sorgular','Last 7 days · Queries')}</h3><div id="weeklyChart" class="history"></div></article>
+<article class="card grid"><h3>${t('Ölçüm ayrıntıları','Measurement details')}</h3><dl>
+<div><dt>${t('Son kayıt','Last flush')}</dt><dd id="lastFlush"></dd></div>
+<div><dt>${t('Panel yenilemesi','Dashboard update')}</dt><dd id="lastRefresh"></dd></div>
+<div id="latencyRow" hidden><dt>${t('Önde gelen sağlayıcı · EMA','Leading provider · EMA')}</dt><dd id="latency"></dd></div>
+<div><dt>${t('Yerleşik alanlar','Built-in domains')}</dt><dd id="coreSize"></dd></div>
+<div><dt>${t('KV engelleri / izinleri','KV blocks / allows')}</dt><dd id="kvSize"></dd></div></dl>
+<p class="small">${t('Sayaçlar yaklaşık değerlerdir. Kısa ömürlü Worker süreçlerinde henüz yazılmamış sorgular eksik kalabilir. Sayılar görünür sekmede beş dakikada bir yenilenir.',
+    'Counts are estimates. Short-lived Workers can lose unflushed events. Metrics refresh every five minutes while visible.')}</p></article>
+</div></section>
 
-<div class="header">
-  <h1>UnfilteredHub Dashboard</h1>
-  <div class="header-right">
-    <span class="badge">Admin Panel</span>
-    <button class="logout-btn" onclick="logout()">Logout</button>
-  </div>
+<section class="grid" data-screen id="rules" hidden>
+<form id="inspect" class="card grid" method="post" autocomplete="off">
+<h2>${t('Neden engellendi?', 'Why was it blocked?')}</h2>
+<p>${t('Geçerli kuralları denetleyin. Bu araç DNS sağlayıcısına sorgu göndermez ve arama geçmişi saklamaz.',
+    'Check the current rules. This tool sends no query to a DNS provider and stores no search history.')}</p>
+<div class="row" style="align-items:end">
+<label class="grow">${t('Alan adı','Domain')}<input id="domain" required placeholder="img.shop.example" maxlength="254" spellcheck="false" autocapitalize="off"></label>
+<button class="primary">${t('Kararı göster','Explain decision')}</button></div>
+<div class="note" id="decision" role="status" hidden></div>
+</form>
+<form id="edit" class="card grid" method="post" autocomplete="off" hidden>
+<h2>${t('Kişisel kural','Personal rule')}</h2>
+<div class="pair">
+<label>${t('Liste','List')}<select id="list"><option value="allow">${t('İzin','Allow')}</option><option value="block">${t('Engel','Block')}</option></select></label>
+<label>${t('İşlem','Action')}<select id="action"><option value="add">${t('Ekle','Add')}</option><option value="remove">${t('Kaldır','Remove')}</option></select></label>
 </div>
+<label>${t('Hedef alan','Target domain')}<input id="target" required maxlength="254" placeholder="img.shop.example" spellcheck="false" autocapitalize="off"></label>
+<p>${t('İzinler tüm engellerden önce gelir. Bir kural hedef alanla birlikte tüm alt alanlarını da etkiler.', 'Allows take priority over all blocks. A rule covers the target and all its subdomains.')}</p>
+<label>${t('Ek örnekler · İsteğe bağlı','Additional samples · Optional')}<textarea id="samples" rows="2" placeholder="cdn.img.shop.example"></textarea></label>
+<div><button id="previewRule" class="primary">${preview}</button></div>
+</form>
+</section>
 
-<div class="status-bar" id="statusBar">
-  <div class="status-item"><span class="spinner"></span> Loading...</div>
+<section id="lists" data-screen class="grid" hidden>
+<div class="card grid"><div class="split"><h2>${t('Alan listeleri','Domain lists')}</h2><span class="tag" id="domainCount"></span></div>
+<label>${t('Kaynak','Source')}
+<select id="browseList"><option value="block">${t('Kişisel engeller','Personal blocks')}</option><option value="allow">${t('Kişisel izinler','Personal allows')}</option><option value="import">${t('İçe aktarılanlar','Imported')}</option></select></label>
+<div id="domainList"></div><div><button id="more" hidden>${t('Daha fazla','Load more')}</button></div>
+<a href="/blocklist?lang=${lang}" target="_blank" rel="noopener">${t('Yerleşik listeyi aç','Open the built-in list')} ↗</a></div>
+<div class="card grid"><h2>${t('Kaynak kayıtları','Source records')}</h2><div id="sources" class="grid"></div></div>
+</section>
+
+<section class="grid" id="policy" data-screen hidden>
+<form id="configure" class="grid" method="post" autocomplete="off">
+<fieldset class="card grid" id="configFields">
+<h2>${t('Tek etkin profil','One active profile')}</h2>
+<p id="activeProfile" class="note"></p>
+<label>${t('Karşılaştırılacak profil','Profile to compare')}
+<select id="profile"><option value="balanced">${t('Dengeli','Balanced')}</option>
+<option value="strict">${t('Sıkı','Strict')}</option><option value="custom">${t('Özel','Custom')}</option></select></label>
+<p>${t('Dengeli profil yerleşik ve içe aktarılmış listeleri kullanır. Kişisel izinler ve engeller her profilde geçerlidir.',
+    'Balanced uses the built-in and imported lists. Personal rules apply to every profile.')}</p>
+<p class="small">${t('Sıkı profilin ek engelleri','Extra blocks in Strict')} · <span id="strict"></span></p>
+<div id="custom" class="grid" hidden>
+<label class="inline"><input type="checkbox" id="core">${t('Yerleşik liste','Built-in list')}</label>
+<label class="inline"><input type="checkbox" id="imported">${t('İçe aktarılan liste','Imported list')}</label>
+<label>${t('Ek engeller · En çok 500 alan','Extra blocks · Up to 500 domains')}<textarea rows="4" id="extra"></textarea></label>
 </div>
+</fieldset>
 
-<div class="cards" id="statsCards">
-  <div class="card"><div class="card-label">Total Queries (Today)</div><div class="card-value accent" id="totalQueries">-</div></div>
-  <div class="card"><div class="card-label">Blocked</div><div class="card-value red" id="blockedQueries">-</div><div class="card-sub" id="blockedPct"></div></div>
-  <div class="card"><div class="card-label">Cached</div><div class="card-value accent2" id="cachedQueries">-</div><div class="card-sub" id="cachedPct"></div></div>
-  <div class="card"><div class="card-label">Core Blocklist</div><div class="card-value green" id="coreSize">-</div></div>
-  <div class="card"><div class="card-label">KV Blocklist</div><div class="card-value yellow" id="kvSize">-</div><div class="card-sub" id="kvStatus"></div></div>
+<fieldset class="card grid" id="focusFields">
+<h2>${t('Odak saatleri','Focus hours')}</h2>
+<p id="transition" class="note"></p>
+<label class="inline"><input id="enabled" type="checkbox">${t('Zamanlamayı aç','Enable scheduling')}</label>
+<div class="pair">
+<label>${t('Saat dilimi','Time zone')}<input id="zone" required list="timezones" placeholder="Europe/Istanbul"></label><datalist id="timezones"></datalist>
+<label>${t('Duraklatma','Pause')}
+<select id="pause"><option value="">${t('Değiştirme','Keep current state')}</option><option value="0">${t('Sürdür','Resume')}</option><option value="15">15 ${t('dakika','minutes')}</option><option value="60">1 ${t('saat','hour')}</option></select></label>
 </div>
+<p class="small">${t('Günler başlangıç saatine aittir. Bitiş daha erkense ertesi güne taşar. Cihaz önbelleği geçişi geciktirebilir.',
+    'Days refer to the start time. Earlier end times cross midnight. Device caches can delay changes.')}</p>
+<div id="windows" class="grid"></div>
+<div><button type="button" id="addWindow">+ ${t('Zaman aralığı ekle','Add time window')}</button></div>
+</fieldset>
+<template id="windowTemplate">
+<fieldset class="grid window">
+<legend>${t('Zaman aralığı','Time window')}</legend>
+<div class="daylist">${days.map((day,i)=>`<label><input type="checkbox" value="${(i+1)%7}">${day}</label>`).join('')}</div>
+<div class="pair"><label>${t('Başlangıç','Start')}<input type="time" required class="start"></label>
+<label>${t('Bitiş','End')}<input type="time" required class="end"></label></div>
+<label>${t('Engellenecek alanlar · En çok 100','Domains to block · Up to 100')}<textarea rows="2" required class="domains"></textarea></label>
+<div><button type="button" class="remove">${t('Aralığı kaldır','Remove window')}</button></div>
+</fieldset></template>
+<div class="card grid"><label>${t('Örnek alanlar · Her satıra bir tane, en çok 100','Sample domains · One per line, up to 100')}<textarea id="compareSamples" rows="3" required placeholder="example.com"></textarea></label>
+<p>${t('Mevcut ayarlarla seçimlerinizi şu an için karşılaştırın. Onay verdiğinizde profil ve odak ayarları birlikte uygulanır.',
+    'Compare your choices with current decisions at this instant. Confirming applies the profile and focus settings together.')}</p>
+<div><button class="primary" id="compare">${t('Karşılaştır','Compare')}</button></div></div>
+</form>
+</section>
 
-<div class="chart-section">
-  <div class="chart-title">Last 7 Days</div>
-  <div class="chart" id="weeklyChart"><div class="loading"><span class="spinner"></span></div></div>
-  <div class="chart-legend">
-    <div class="legend-item"><div class="legend-dot" style="background:var(--accent);opacity:0.3"></div> Total</div>
-    <div class="legend-item"><div class="legend-dot" style="background:var(--red);opacity:0.7"></div> Blocked</div>
-    <div class="legend-item"><div class="legend-dot" style="background:var(--accent2);opacity:0.7"></div> Cached</div>
-  </div>
-</div>
+<article id="preview" class="card grid" tabindex="-1" hidden>
+<h2>${t('Değişiklik önizlemesi','Preview changes')}</h2>
+<p class="note" id="scope"></p><div id="changes"></div>
+<div class="row"><button class="primary" id="apply">${t('Onayla ve uygula','Confirm and apply')}</button>
+<button id="cancel">${t('İptal','Cancel')}</button></div>
+</article>
 
-<div class="section">
-  <div class="section-title">
-    <span>DNS Resolvers</span>
-  </div>
-  <div class="resolver-list" id="resolverList"></div>
-</div>
-
-<div class="section">
-  <div class="section-title">
-    <span>KV Blocklist Management</span>
-    <span class="badge" id="domainCount">0 domains</span>
-  </div>
-  <div class="add-form">
-    <input type="text" id="addDomainInput" placeholder="evil-tracker.com">
-    <button class="btn btn-primary" onclick="addDomain()">Add Domain</button>
-  </div>
-  <div class="domain-list" id="domainList">
-    <div class="loading"><span class="spinner"></span> Loading blocklist...</div>
-  </div>
-  <div style="margin-top:1rem;text-align:center">
-    <button class="btn btn-primary btn-sm" id="loadMoreBtn" onclick="loadMoreDomains()" style="display:none">Load More</button>
-  </div>
-</div>
-
-</div>
-
-<div class="toast" id="toast"></div>
-
-<script>
-const BASE = '';
-let currentCursor = null;
-let allDomains = [];
-let refreshInterval = null;
-
-/* ── Session key management ────────────────────────────── */
-
-function getKey() {
-  return sessionStorage.getItem('uh_admin_key') || '';
-}
-
-function setKey(k) {
-  sessionStorage.setItem('uh_admin_key', k);
-}
-
-function clearKey() {
-  sessionStorage.removeItem('uh_admin_key');
-}
-
-function headers() {
-  return { 'X-API-Key': getKey(), 'Content-Type': 'application/json' };
-}
-
-/* ── Login / Logout ────────────────────────────────────── */
-
-async function attemptLogin() {
-  const input = document.getElementById('loginKeyInput');
-  const errEl = document.getElementById('loginError');
-  const key = input.value.trim();
-  if (!key) { input.style.borderColor = 'var(--red)'; return; }
-
-  // Verify key by hitting /admin/stats
-  try {
-    const res = await fetch(BASE + '/admin/stats', {
-      headers: { 'X-API-Key': key, 'Content-Type': 'application/json' },
-    });
-    if (res.ok) {
-      setKey(key);
-      showDashboard();
-    } else {
-      const data = await res.json().catch(() => ({}));
-      errEl.textContent = data.error || 'Authentication failed.';
-      errEl.style.display = 'block';
-      input.style.borderColor = 'var(--red)';
-    }
-  } catch (e) {
-    errEl.textContent = 'Network error: ' + e.message;
-    errEl.style.display = 'block';
-  }
-}
-
-function logout() {
-  clearKey();
-  if (refreshInterval) clearInterval(refreshInterval);
-  document.getElementById('dashboardMain').style.display = 'none';
-  document.getElementById('loginOverlay').style.display = 'flex';
-  document.getElementById('loginKeyInput').value = '';
-  document.getElementById('loginError').style.display = 'none';
-}
-
-function showDashboard() {
-  document.getElementById('loginOverlay').style.display = 'none';
-  document.getElementById('dashboardMain').style.display = 'block';
-  renderResolvers();
-  loadStats();
-  loadDomains();
-  refreshInterval = setInterval(loadStats, 30000);
-}
-
-// Enter key on login input
-document.getElementById('loginKeyInput').addEventListener('keydown', function(e) {
-  if (e.key === 'Enter') attemptLogin();
-});
-
-// Auto-login if key exists in sessionStorage
-if (getKey()) {
-  showDashboard();
-}
-
-/* ── Dashboard logic ───────────────────────────────────── */
-
-function showToast(msg, ms) {
-  const t = document.getElementById('toast');
-  t.textContent = msg;
-  t.style.display = 'block';
-  setTimeout(() => t.style.display = 'none', ms || 3000);
-}
-
-function fmt(n) {
-  if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
-  if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
-  return n.toString();
-}
-
-async function loadStats() {
-  try {
-    const res = await fetch(BASE + '/admin/stats', { headers: headers() });
-    if (res.status === 401) { logout(); return; }
-    const data = await res.json();
-
-    const today = data.queries?.today || { total: 0, blocked: 0, cached: 0 };
-    document.getElementById('totalQueries').textContent = fmt(today.total);
-    document.getElementById('blockedQueries').textContent = fmt(today.blocked);
-    document.getElementById('cachedQueries').textContent = fmt(today.cached);
-
-    if (today.total > 0) {
-      document.getElementById('blockedPct').textContent = ((today.blocked / today.total) * 100).toFixed(1) + '% of total';
-      document.getElementById('cachedPct').textContent = ((today.cached / today.total) * 100).toFixed(1) + '% of total';
-    }
-
-    document.getElementById('coreSize').textContent = fmt(data.blocklist?.coreSize || 0);
-    document.getElementById('kvSize').textContent = fmt(data.blocklist?.kvSize || 0);
-    document.getElementById('kvStatus').textContent = data.blocklist?.kvAvailable ? 'KV Active' : 'KV Not Configured';
-
-    const weekly = data.queries?.weekly || [];
-    renderChart(weekly);
-
-    document.getElementById('statusBar').innerHTML =
-      '<div class="status-item"><span class="status-dot ok"></span> Worker Online</div>' +
-      '<div class="status-item"><span class="status-dot ' + (data.blocklist?.kvAvailable ? 'ok' : 'warn') + '"></span> KV ' + (data.blocklist?.kvAvailable ? 'Connected' : 'Not Configured') + '</div>' +
-      '<div class="status-item"><span class="status-dot ok"></span> Adblock Active</div>' +
-      '<div class="status-item"><span class="status-dot ok"></span> Cache Active</div>';
-
-  } catch (e) {
-    showToast('Failed to load stats: ' + e.message, 5000);
-  }
-}
-
-function renderChart(weekly) {
-  const chart = document.getElementById('weeklyChart');
-  if (!weekly.length) { chart.innerHTML = '<div class="loading">No data yet</div>'; return; }
-
-  const maxVal = Math.max(...weekly.map(d => d.total), 1);
-  const reversed = [...weekly].reverse();
-
-  chart.innerHTML = reversed.map(day => {
-    const totalH = Math.max((day.total / maxVal) * 180, 2);
-    const blockedH = Math.max((day.blocked / maxVal) * 180, day.blocked > 0 ? 2 : 0);
-    const cachedH = Math.max((day.cached / maxVal) * 180, day.cached > 0 ? 2 : 0);
-    const label = day.date?.slice(5) || '';
-    return '<div class="chart-bar-group">' +
-      '<div class="chart-bar total" style="height:' + totalH + 'px" title="Total: ' + day.total + '"></div>' +
-      '<div class="chart-bar blocked" style="height:' + blockedH + 'px" title="Blocked: ' + day.blocked + '"></div>' +
-      '<div class="chart-bar cached" style="height:' + cachedH + 'px" title="Cached: ' + day.cached + '"></div>' +
-      '<div class="chart-label">' + label + '</div></div>';
-  }).join('');
-}
-
-function renderResolvers() {
-  const resolvers = [${resolverList}];
-  document.getElementById('resolverList').innerHTML = resolvers.map(r =>
-    '<div class="resolver-badge"><span class="dot"></span>' + r + '</div>'
-  ).join('');
-}
-
-async function loadDomains() {
-  try {
-    const url = BASE + '/admin/blocklist?limit=100' + (currentCursor ? '&cursor=' + encodeURIComponent(currentCursor) : '');
-    const res = await fetch(url, { headers: headers() });
-    if (res.status === 401) { logout(); return; }
-    const data = await res.json();
-
-    allDomains = allDomains.concat(data.domains || []);
-    currentCursor = data.cursor;
-
-    renderDomainList();
-    document.getElementById('domainCount').textContent = allDomains.length + (data.complete ? '' : '+') + ' domains';
-    document.getElementById('loadMoreBtn').style.display = data.complete ? 'none' : 'inline-block';
-  } catch (e) {
-    document.getElementById('domainList').innerHTML = '<div style="color:var(--text2);padding:1rem">KV not configured or error loading blocklist</div>';
-  }
-}
-
-function loadMoreDomains() { loadDomains(); }
-
-function renderDomainList() {
-  const list = document.getElementById('domainList');
-  if (!allDomains.length) {
-    list.innerHTML = '<div style="color:var(--text2);padding:1rem">No domains in KV blocklist. Add domains above or use the import script.</div>';
-    return;
-  }
-  list.innerHTML = allDomains.map(d =>
-    '<div class="domain-item"><span>' + escHtml(d) + '</span><button onclick="removeDomain(\\'' + escHtml(d) + '\\')">Remove</button></div>'
-  ).join('');
-}
-
-function escHtml(s) {
-  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-}
-
-async function addDomain() {
-  const input = document.getElementById('addDomainInput');
-  const domain = input.value.trim().toLowerCase();
-  if (!domain || !domain.includes('.')) { input.style.borderColor = 'var(--red)'; return; }
-
-  try {
-    const res = await fetch(BASE + '/admin/blocklist', {
-      method: 'POST',
-      headers: headers(),
-      body: JSON.stringify({ domains: [domain] }),
-    });
-    if (res.status === 401) { logout(); return; }
-    const data = await res.json();
-    if (data.added) {
-      allDomains.unshift(domain);
-      renderDomainList();
-      input.value = '';
-      input.style.borderColor = '';
-      showToast('Added: ' + domain);
-    } else {
-      showToast('Error: ' + (data.error || 'Unknown'));
-    }
-  } catch (e) {
-    showToast('Error: ' + e.message, 5000);
-  }
-}
-
-async function removeDomain(domain) {
-  try {
-    const res = await fetch(BASE + '/admin/blocklist', {
-      method: 'DELETE',
-      headers: headers(),
-      body: JSON.stringify({ domains: [domain] }),
-    });
-    if (res.status === 401) { logout(); return; }
-    const data = await res.json();
-    if (data.removed) {
-      allDomains = allDomains.filter(d => d !== domain);
-      renderDomainList();
-      showToast('Removed: ' + domain);
-    }
-  } catch (e) {
-    showToast('Error: ' + e.message, 5000);
-  }
-}
-</script>
-</body>
-</html>`;
+<div class="card grid" id="revisionInfo"><div class="split"><span id="revision"></span>
+<button id="undo" hidden>${t('Son değişikliği geri al','Undo last change')}</button></div>
+<small id="storage"></small></div>
+</div>`, dashboardScript(lang), css);
 }
