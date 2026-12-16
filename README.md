@@ -14,7 +14,7 @@
 
 **English** · [Türkçe](README.tr.md) · **[Live service](https://dns.unfilteredhub.workers.dev/?lang=en)** · [Set up a device](https://dns.unfilteredhub.workers.dev/setup?lang=en) · [DNS API](DOCS.md#dns-api)
 
-[Try it](#try-the-live-service) · [Quick start](#quick-start) · [Other devices](#connect-a-device) · [Everyday use](#everyday-use) · [Run your own server](#run-your-own-server)
+[Try it](#try-the-live-service) · [Quick start](#quick-start) · [Other devices](#connect-a-device) · [Everyday use](#everyday-use) · [Run your own server](#run-your-own-server) · [Admin dashboard](#admin-dashboard)
 
 [Features](#features) · [Architecture](#architecture) · [Tests](#tests) · [Deploy](#deployment) · [Security](#security-model) · [Docs](#documentation) · [CHANGELOG](#changelog)
 
@@ -87,7 +87,7 @@ You can close the UnfilteredHub page after setup. Browse as usual. To check a do
 
 ## Run your own server
 
-Administration is disabled on the public service. To create your own allowlist or schedule focus hours, run the project in your own Cloudflare account. Devices using the same server address share one active profile.
+Only the operator can sign in to the public service’s dashboard, and its rules apply to every user. To create your own allowlist or schedule focus hours, run the project in your own Cloudflare account. Devices using the same server address share one active profile.
 
 ### Start locally
 
@@ -104,13 +104,65 @@ Open the URL printed by Wrangler. Check `/health` for `"status": "ok"` and `"ser
 
 ### Use your own rules
 
-1. [Deploy the project](#deployment) to your Cloudflare account. Built-in filtering works without a database. To save personal rules, [configure storage](#storage-and-rule-management) and [set an admin key](#security-model).
+1. [Deploy the project](#deployment) to your Cloudflare account. Built-in filtering works without a database. To save personal rules, [configure storage](#storage-and-rule-management) and [turn on the admin dashboard](#turn-on-the-dashboard).
 2. Open `/admin/dashboard?lang=en` on your server. In **Rule check**, enter `ads.doubleclick.net` and select **Explain decision**. The dashboard shows which parent domain matched without sending a DNS query to a provider.
 3. If you need an exception, preview an allow rule for the narrowest useful subdomain. Compare the old and new decisions before saving. Replace the public address in your device settings with your own Worker address.
 
 ![The rule inspector traces an ad subdomain to a built-in block on its parent domain](assets/rule-en.png)
 
 The [live website](https://dns.unfilteredhub.workers.dev/?lang=en) and DNS service run on the same Cloudflare Worker. This repository contains the [homepage](src/landing.ts), [shared layout](src/ui.ts) and [request routing](src/index.ts). Compare the [v3.0.0 release of 16 December 2026](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v3.0.0) with the [running service](https://dns.unfilteredhub.workers.dev/health) and [package](package.json).
+
+## Admin dashboard
+
+The dashboard lets you watch daily counters, see why a domain was blocked, add personal allow and block rules, and manage profiles and focus hours. Only the operator can sign in to the public service’s dashboard. For your own rules, [run your own server](#run-your-own-server) and follow these steps on your own Worker address. Never type your own key into the sign-in page of a server you do not control.
+
+### Turn on the dashboard
+
+The dashboard stays off until you define a secret named `ADMIN_KEY`. The sign-in page still loads, but admin requests return HTTP 503.
+
+1. Generate a random value in your password manager. 64 hexadecimal characters (32 bytes) are recommended. The Worker rejects values shorter than 16 characters and known weak values.
+2. In the Cloudflare dashboard, open **Workers & Pages → your Worker → Settings → Variables and Secrets → Add**. Choose type **Secret** and name `ADMIN_KEY`. Paste the value and select **Deploy**. On the command line, `npx wrangler secret put ADMIN_KEY` does the same.
+3. Open `https://<your-worker>/admin/stats` without sending a key. **401** means the dashboard is on. **503** means the key is missing or too weak.
+
+Adding a secret publishes a new Worker version without changing the code. DNS queries keep working. Cloudflare stores the key encrypted. Never put it in the repository, `wrangler.toml` or a URL.
+
+### Sign in
+
+Open `https://<your-worker>/admin/dashboard?lang=en`. Paste the key into **Admin key** and select **Sign in**. The key stays in page memory only and travels in the `X-API-Key` header of each request. Refreshing the page, 15 minutes of inactivity or **Sign out** clears it. Use the dashboard’s **Refresh** button instead of reloading the browser tab.
+
+### Sections
+
+| Section | What it does | Example |
+|---|---|---|
+| **Overview** | Shows today’s UTC totals, the last 7 days and the KV status. Totals cover queries, blocks, cache hits and error rate. | Counts are estimates and can lag by a few minutes because they are written in batches. |
+| **Rule check** | Explains why a domain is blocked or allowed without sending a DNS query. Personal allow and block previews also live here. | `ads.doubleclick.net` → Blocked · Built-in list · `doubleclick.net` |
+| **Lists** | Pages through personal blocks, personal allows and imported domains. | A row’s **Remove** or **Allow** button fills in the preview form. |
+| **Profiles & focus** | Compares the Balanced, Strict and Custom profiles on sample domains and schedules focus hours. | The Strict profile blocks `criteo.com`. |
+
+### Apply changes safely
+
+1. Select **Preview changes** or **Compare**. A preview saves nothing.
+2. Compare the **Now** and **Proposed** columns. A rule covers the target domain and all its subdomains.
+3. If the result is right, select **Confirm and apply**. The change affects every device using this server. KV propagation and device caches can delay the visible result by a few minutes.
+4. If needed, **Undo last change** restores the previous settings as a new revision.
+
+The [user guide](USAGE.md#fix-a-false-positive) covers rules, profiles, focus hours and imports in more detail.
+
+### Error responses
+
+| Response | Meaning and next step |
+|---|---|
+| 401 | Wrong or missing key. Do not keep guessing. Ten failed attempts in a row trigger a five-minute lockout. |
+| 403 | If `ADMIN_ALLOWED_IPS` is set, your IP address is not on the list. |
+| 409 | The rules changed in another session. Select **Refresh** and preview again. |
+| 429 | Rate limit reached. Wait a while. |
+| 503 | `ADMIN_KEY` is missing or weak, or the operation needs a storage binding that is not configured. |
+
+### Extra protection, key rotation and turning it off
+
+- **Cloudflare Access is optional.** If your Worker runs on your own domain in Cloudflare, you can add a self-hosted Access application that covers only `/admin` and its subpaths. In a private window, confirm that both `/admin/dashboard` and `/admin/stats` are blocked. Never put the whole Worker behind Access. DNS clients cannot pass a sign-in page and the service would stop. According to [Cloudflare’s documentation](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/), a path-limited application needs an active domain in the account. On workers.dev-only setups, rely on a strong key, the failed-attempt lockout and optionally `ADMIN_ALLOWED_IPS`.
+- **If the key leaks**, set a new value under the same name and deploy. The old key stops working with the new version. Then remove unwanted rules in **Lists**.
+- **To turn the dashboard off**, delete the `ADMIN_KEY` secret and deploy. Admin requests return 503 again. DNS service is not affected.
 
 ## Features
 
@@ -261,7 +313,7 @@ Allow for [Workers limits](https://developers.cloudflare.com/workers/platform/li
 
 ## Documentation
 
-- **Use the service** · [Device setup and troubleshooting](USAGE.md) · [Production checklist](PRODUCTION_CHECKLIST.md)
+- **Use the service** · [Device setup and troubleshooting](USAGE.md) · [Admin dashboard](#admin-dashboard) · [Production checklist](PRODUCTION_CHECKLIST.md)
 - **Integrate** · [DNS API](DOCS.md#dns-api) · [Admin API](DOCS.md#admin-api) · [Technical guide](DOCS.md)
 - **Contribute** · [Contributor guide](CONTRIBUTING.md) · [Security reports](SECURITY.md)
 
@@ -278,6 +330,9 @@ Allow for [Workers limits](https://developers.cloudflare.com/workers/platform/li
 ### Unreleased
 
 Since [v3.0.0](#v300), the device guides and public service links have been updated. Both READMEs now include the full release history.
+
+- **Admin dashboard guide.** One [section](#admin-dashboard) now covers turning the dashboard on, signing in, each screen, the safe change flow and error responses.
+- **Administration enabled on the public service.** On 16 December 2026 the public Worker received an `ADMIN_KEY` secret. Only the operator can sign in. The Worker code and DNS behaviour did not change. Public service users need to do nothing.
 
 ### v3.0.0
 

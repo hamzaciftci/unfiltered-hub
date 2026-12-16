@@ -55,7 +55,7 @@ Look for `"status": "ok"` and `"service": "unfilteredhub-doh"` in the health res
 
 ## Admin API
 
-**Use the following routes only on your own Worker.** Administration is disabled on the public instance. `GET /admin/dashboard` can still serve the sign-in page. Authenticate API calls with `X-API-Key` or HMAC-SHA256. Never include the key in a URL. Missing or weak `ADMIN_KEY` configuration disables protected calls. See [security guidance](SECURITY.md) and [authentication tests](test/adminAuth.test.ts).
+**Use the following routes only on your own Worker.** The public instance’s dashboard is reserved for its operator. `GET /admin/dashboard` always serves the sign-in page. To enable administration, follow the [admin dashboard steps](README.md#admin-dashboard). Authenticate API calls with `X-API-Key` or HMAC-SHA256. Never include the key in a URL. Missing or weak `ADMIN_KEY` configuration disables protected calls. See [security guidance](SECURITY.md) and [authentication tests](test/adminAuth.test.ts).
 
 For HMAC, sign this UTF-8 string with `ADMIN_KEY`. Keep the exact query order and leading `?` when present. Hash the raw body bytes, or empty bytes for a bodyless request.
 
@@ -186,7 +186,7 @@ Sağlayıcı başına en çok üç saniye ve tüm denemeler için beş saniye ay
 
 ## Yönetim API’si
 
-Yönetim çağrılarını yalnızca kendi Worker’ınızda yapın. Genel sunucuda yönetim kapalı olsa da `GET /admin/dashboard` giriş ekranını gösterebilir. Panel kullanıcının anahtarını sayfa belleğinde tutar. `admin.ts` yönetim API çağrılarını `adminAuth.ts` ile doğrular. Örneklerdeki alan adları ve sürüm numaraları temsilidir.
+Yönetim çağrılarını yalnızca kendi Worker’ınızda yapın. Genel sunucunun paneli yalnızca işletmeciye açıktır. `GET /admin/dashboard` her zaman giriş ekranını gösterir. Yönetimi etkinleştirmek için [README’deki adımları](README.tr.md#yönetim-paneli) izleyin. Panel kullanıcının anahtarını sayfa belleğinde tutar. `admin.ts` yönetim API çağrılarını `adminAuth.ts` ile doğrular. Örneklerdeki alan adları ve sürüm numaraları temsilidir.
 
 ### HMAC ve istek doğrulama
 
