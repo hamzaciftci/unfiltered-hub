@@ -8,7 +8,7 @@
 | --- | --- |
 | Report a bug | [Search issues](https://github.com/hamzaciftci/unfiltered-hub/issues) first. Use the [bug form](https://github.com/hamzaciftci/unfiltered-hub/issues/new?template=bug_report.yml) to describe the expected and actual behavior, reproduction steps, OS, browser, Node.js and Wrangler versions. |
 | Suggest a feature | [Open an issue](https://github.com/hamzaciftci/unfiltered-hub/issues/new/choose) before starting a large change. Explain the use case, alternatives, DNS compatibility, privacy impact and Worker resource costs. |
-| Improve documentation | Keep [English](README.md) and [Turkish](README.tr.md) examples aligned. Include a linked `CHANGELOG` section in every README. Keep the summaries in sync with [CHANGELOG.md](CHANGELOG.md) and distinguish unreleased changes from published versions. Check links, commands and UI labels in both languages. |
+| Improve documentation | Keep [English](README.md) and [Turkish](README.tr.md) examples aligned. Include a linked `CHANGELOG` section in every README. Keep the summaries in sync with [CHANGELOG.md](CHANGELOG.md). Distinguish the package version on `main`, the deployed Worker and the latest GitHub release. Check links, commands and UI labels in both languages. |
 | Propose a domain | Follow the [blocklist criteria](#blocklist-criteria). Personal preferences belong in your own policy. |
 | Report a vulnerability | Follow [SECURITY.md](SECURITY.md) privately. Keep technical details out of public issues and pull requests. |
 
@@ -54,7 +54,7 @@ For local admin work, copy [.dev.vars.example](.dev.vars.example) to the ignored
 | Management or storage | Unauthorized calls, stale revisions, migration, retries and KV writes in [admin tests](test/adminAuth.test.ts), [rule tests](test/ruleStore.test.ts) and [Worker tests](test/worker.mjs) |
 | Device setup or dashboard | [Playwright flows](test/browser.spec.mjs) with both languages, keyboard navigation and narrow screens |
 
-Use mocked providers for repeatable cases. Keep tests independent of live account data. The [technical guide](DOCS.md) explains why policy checks precede cache access and why rules and counters follow separate storage paths.
+Use mocked providers for repeatable cases. Keep tests independent of live account data. Run automated checks against a local Worker and keep load tests off the public instance. The [technical guide](DOCS.md) explains why policy checks precede cache access and why rules and counters follow separate storage paths.
 
 ## Blocklist criteria
 
@@ -76,5 +76,5 @@ By contributing, you agree to distribute your contribution under the project's [
 - Kendi fork’unuzda güncel `upstream/main` üzerinden dal açın. [Kurulum komutları](#run-the-project-locally) için Cloudflare hesabı gerekmez. `npm run dev` gerçek sağlayıcılara sorgu gönderebilir. Yerel anahtarı yalnızca `.dev.vars` içinde tutun.
 - Bir alan adı öneriyorsanız kaynağı ve gerekçeyi belirtin. Üst alan engelinin meşru alt alanları etkilemediğini doğrulayın. Kişisel tercihleri kendi kurallarınızda saklayın.
 - Küçük ve derlenebilir commit’ler oluşturun. İki README dosyasını birlikte güncelleyin. [Testleri](#choose-the-right-test) çalıştırın, hassas verileri çıkarın ve [PR şablonunda](.github/PULL_REQUEST_TEMPLATE.md) Worker maliyeti ile gizlilik etkisini açıklayın. CI kontrolleri ve en az bir onay beklenir.
-- Her README’ye gezinme menüsünden erişilen bir `CHANGELOG` bölümü ekleyin. Özetleri [CHANGELOG.md](CHANGELOG.md) ile uyumlu tutun ve henüz yayımlanmayan değişiklikleri ayrı gösterin.
+- Her README’ye gezinme menüsünden erişilen bir `CHANGELOG` bölümü ekleyin. Özetleri [CHANGELOG.md](CHANGELOG.md) ile uyumlu tutun. `main` dalındaki paket sürümünü, çalışan Worker’ı ve son GitHub sürümünü ayrı belirtin.
 - Katkılar [MIT lisansı](LICENSE) kapsamında yayımlanır.

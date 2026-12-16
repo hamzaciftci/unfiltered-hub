@@ -2,7 +2,7 @@
 
 [DNS API](#dns-api) · [Admin API](#admin-api) · [Storage](#storage-and-publication) · [Türkçe](#teknik-kılavuz) · [User guide](USAGE.md) · [Deployment](PRODUCTION_CHECKLIST.md)
 
-This reference describes [the Worker source](src/index.ts). Check the running instance before assuming a particular version, provider or binding is active.
+This reference covers [the Worker on `main`](src/index.ts). Check the [deployment and release history](CHANGELOG.md#unreleased) when comparing an instance with a GitHub release.
 
 ## DNS API
 
@@ -34,6 +34,17 @@ curl -sS -H 'Accept: application/dns-message' \
 
 ### Public diagnostics
 
+Check the [public Worker’s health](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health) and [resolver settings](https://unfilteredhub-doh.nobetci-eczane.workers.dev/transparency?format=json) before sending a query. Neither endpoint performs a DNS lookup. The operator, Cloudflare and the selected resolver can process DNS queries. Use a sample name for testing.
+
+```sh
+base='https://unfilteredhub-doh.nobetci-eczane.workers.dev'
+curl -fsS "$base/health"
+curl -fsS "$base/transparency?format=json"
+curl -i "$base/dns-query?name=example.com&type=A"
+```
+
+Look for `"status": "ok"` and `"service": "unfilteredhub-doh"` in the health response. A resolver with `"json": null` in the transparency response supports only wire queries here. For the sample query, check for DNS `Status: 0` and an A record for `example.com` in `Answer`. See [device testing](USAGE.md#test-dns) for the limits of this check.
+
 | GET path | What it answers |
 | --- | --- |
 | `/health` | HTTP service status, package version and selected resolvers. No DNS probe. |
@@ -44,7 +55,7 @@ curl -sS -H 'Accept: application/dns-message' \
 
 ## Admin API
 
-`GET /admin/dashboard` serves the sign-in page. Authenticate API calls with `X-API-Key` or HMAC-SHA256. Never include the key in a URL. Missing or weak `ADMIN_KEY` configuration disables protected calls. See [security guidance](SECURITY.md) and [authentication tests](test/adminAuth.test.ts).
+**Use the following routes only on your own Worker.** Administration is disabled on the public instance. `GET /admin/dashboard` can still serve the sign-in page. Authenticate API calls with `X-API-Key` or HMAC-SHA256. Never include the key in a URL. Missing or weak `ADMIN_KEY` configuration disables protected calls. See [security guidance](SECURITY.md) and [authentication tests](test/adminAuth.test.ts).
 
 For HMAC, sign this UTF-8 string with `ADMIN_KEY`. Keep the exact query order and leading `?` when present. Hash the raw body bytes, or empty bytes for a bodyless request.
 
@@ -89,7 +100,7 @@ For example, send this JSON body to `POST /admin/rules/preview`. Substitute the 
 
 ## Teknik kılavuz
 
-Cihaz kurulumu ve günlük kullanım için [USAGE.md](USAGE.md), hesap ve dağıtım kontrolleri için [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) dosyasını okuyun. Bu belge kaynak kodun davranışını açıklar. Bir Cloudflare hesabının etkin ayarlarını doğrulamaz.
+Cihaz kurulumu ve günlük kullanım için [USAGE.md](USAGE.md), hesap ve dağıtım kontrolleri için [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) dosyasını okuyun. Bu belge `main` dalındaki kodu açıklar. [Dağıtım ve sürüm geçmişini](CHANGELOG.md#unreleased) inceleyin. Genel sunucunun [durumunu](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health) ve [sağlayıcı ayarlarını](https://unfilteredhub-doh.nobetci-eczane.workers.dev/transparency?lang=tr) DNS sorgusu göndermeden kontrol edebilirsiniz. [Örnek API çağrıları](#public-diagnostics) yalnızca son adımda `example.com` için sorgu gönderir.
 
 ## Yerel geliştirme
 
@@ -175,9 +186,9 @@ Sağlayıcı başına en çok üç saniye ve tüm denemeler için beş saniye ay
 
 ## Yönetim API’si
 
-`GET /admin/dashboard` giriş ekranını sunar. Panel kullanıcının anahtarını sayfa belleğinde tutar. `admin.ts` yönetim API çağrılarını `adminAuth.ts` ile doğrular. Örneklerdeki alan adları ve sürüm numaraları temsilidir.
+Yönetim çağrılarını yalnızca kendi Worker’ınızda yapın. Genel sunucuda yönetim kapalı olsa da `GET /admin/dashboard` giriş ekranını gösterebilir. Panel kullanıcının anahtarını sayfa belleğinde tutar. `admin.ts` yönetim API çağrılarını `adminAuth.ts` ile doğrular. Örneklerdeki alan adları ve sürüm numaraları temsilidir.
 
-### İstek doğrulama
+### HMAC ve istek doğrulama
 
 `X-API-Key` başlığı kullanın veya HMAC-SHA256 ile imzalayın. Anahtarı URL’ye eklemeyin. HMAC için aşağıdaki alanları UTF-8 metinde iki nokta karakteriyle araya boşluk koymadan birleştirin.
 

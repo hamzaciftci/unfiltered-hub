@@ -4,7 +4,9 @@
 
 ## Unreleased
 
-The [package on main](package.json) is at **3.0.0**. The following changes describe the source tree since [v2.0.0](https://github.com/hamzaciftci/unfiltered-hub/compare/v2.0.0...main). For v3, check the running Worker's `/health` response for its package version. For older deployments, consult the deployment record and its source commit.
+The [package on main](package.json) is **3.0.0**. As of 16 December 2026, the latest GitHub release is [v2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0). The changes below cover [v2.0.0 through main](https://github.com/hamzaciftci/unfiltered-hub/compare/v2.0.0...main).
+
+On that date, the [public Worker](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health) was running version **3.0.0** from [`8106302`](https://github.com/hamzaciftci/unfiltered-hub/commit/8106302bc6e27d7bb31b1aa1358fb733da078563) with administration disabled. Check `/health` for a v3 instance's package version and the deployment record for its exact commit.
 
 ### Device setup and filtering
 

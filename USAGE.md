@@ -4,7 +4,15 @@
 
 ## Connect a device
 
-Open `/setup?lang=en` on your own HTTPS Worker. Save your existing DNS settings first. Select a device, enter your hostname or DoH URL, then choose **Preview settings**. Check that the address belongs to you. The QR code contains the URL only. Every device using this endpoint shares one filter profile.
+Before using the public Worker, review its [providers and privacy settings](https://unfilteredhub-doh.nobetci-eczane.workers.dev/transparency?lang=en). The operator, Cloudflare and the selected resolver can process your queries. Everyone using this endpoint shares one filter profile. For personal rules, [deploy your own Worker](PRODUCTION_CHECKLIST.md).
+
+1. Save your current DNS settings. Open the [public setup wizard](https://unfilteredhub-doh.nobetci-eczane.workers.dev/setup?lang=en) or `/setup?lang=en` on your own HTTPS Worker.
+2. Select a device and check the hostname or DoH URL. Choose **Preview settings** and verify the destination before installing. The QR code contains the URL only.
+3. If your client accepts a custom DoH URL, paste the full address from the preview. For the public Worker, use the URL below.
+
+```text
+https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query
+```
 
 | Device | Set up | Restore |
 | --- | --- | --- |
@@ -14,13 +22,15 @@ Open `/setup?lang=en` on your own HTTPS Worker. Save your existing DNS settings 
 
 ## Test DNS
 
-On `/whoami?lang=en` select **Test connection**. Read the results independently.
+Open the [public connection check](https://unfilteredhub-doh.nobetci-eczane.workers.dev/whoami?lang=en) or `/whoami?lang=en` on your own Worker. Select **Test connection**. Read the results independently.
 
 - **Worker reachability** shows whether the page or DNS endpoint responded over HTTP. Check `/health` for the service version and provider list.
 - **Sample DNS response** checks a single JSON A query for `example.com`. HTTP 200 alone does not establish that it returned a usable IPv4 address. If strict provider selection allows only Quad9, the page skips the JSON test and leaves binary DoH unverified.
 - **Device DNS path** stays unverified. The web page cannot determine which resolver other applications use.
 
 ## Fix a false positive
+
+Administration is disabled on the public Worker. The rule, profile and import instructions below apply only to [your own deployment](DOCS.md#storage-and-publication).
 
 1. Sign in at `/admin/dashboard?lang=en` on your own trusted origin. Reloading the page or leaving it idle for 15 minutes clears the key.
 2. In **Rule check**, enter the affected hostname, such as `img.shop.example`. The result identifies a matching parent without sending an upstream query.
@@ -56,16 +66,20 @@ DoH encrypts DNS traffic. It leaves your public IP unchanged. Cloudflare and the
 
 ## Kullanım kılavuzu
 
-Kendi DNS-over-HTTPS (DoH) sunucunuzun adresini cihazınıza ekleyin. Bir uygulama açılmazsa alan adını panelde denetleyin. Değişikliği önce örnekler üzerinde görün, ardından uygulayın.
+Genel DNS-over-HTTPS (DoH) sunucusuna bağlanmadan önce [sağlayıcı ve gizlilik ayarlarını](https://unfilteredhub-doh.nobetci-eczane.workers.dev/transparency?lang=tr) inceleyin. İşletmeci, Cloudflare ve seçilen sağlayıcı sorgularınızı işleyebilir. Kişisel kurallar için [kendi Worker’ınızı kurun](PRODUCTION_CHECKLIST.md).
 
-Bu kılavuzdaki `dns.example` temsili bir sunucudur. Kendi Worker adresinizi kullanın. Birden fazla cihaz aynı adrese bağlandığında hepsi aynı filtre profilini kullanır.
+Aynı adrese bağlanan tüm cihazlar ortak filtre profilini kullanır. `dns.example` temsili bir sunucudur. DoH destekleyen uygulamalara genel sunucunun tam adresini girebilirsiniz.
+
+```text
+https://unfilteredhub-doh.nobetci-eczane.workers.dev/dns-query
+```
 
 ## 1. Hedef adresi kontrol edin
 
-1. Worker ana sayfasını açın. Türkçe için `/?lang=tr`, İngilizce için `/?lang=en` kullanabilirsiniz.
-2. `/setup?lang=tr` sayfasında cihazı seçin. Sunucu alan adını veya tam DoH adresini girin. `dns.example` ve `https://dns.example/dns-query` aynı hedefi belirtir.
-3. **Ayarları önizle** düğmesini seçin. Alan adının size ait olduğunu doğrulayın. QR kodu yalnızca gösterilen HTTPS adresini içerir. QR kodu Worker içinde üretilir.
-4. Önceki DNS ayarlarınızı kaydedin. Daha sonra gerekirse bu ayarlara dönebilirsiniz.
+1. Önceki DNS ayarlarınızı kaydedin. [Genel sunucunun kurulum sayfasını](https://unfilteredhub-doh.nobetci-eczane.workers.dev/setup?lang=tr) veya kendi Worker’ınızda `/setup?lang=tr` adresini açın.
+2. Cihazı seçin. Sunucu alan adını veya tam DoH adresini girin. `dns.example` ve `https://dns.example/dns-query` aynı hedefi belirtir.
+3. **Ayarları önizle** düğmesini seçin. Hedefin seçtiğiniz sunucuya ait olduğunu doğrulayın. QR kodu yalnızca gösterilen HTTPS adresini içerir. QR kodu Worker içinde üretilir.
+4. Aşağıdaki cihaz adımlarını uygulayın. Sorun yaşarsanız kaydettiğiniz DNS ayarlarına dönün.
 
 ### Cihaza göre uygulama
 
@@ -81,7 +95,7 @@ Android’in sistem düzeyindeki Özel DNS alanı DNS-over-TLS (DoT) kullanır. 
 
 ## 2. Bağlantıyı sınayın
 
-`/whoami?lang=tr` sayfasında **Bağlantıyı test et** düğmesi JSON destekleyen bir sağlayıcı varsa `example.com` için bir A sorgusu gönderir. Üç sonucu ayrı değerlendirin.
+[Genel sunucunun bağlantı testini](https://unfilteredhub-doh.nobetci-eczane.workers.dev/whoami?lang=tr) veya kendi Worker’ınızda `/whoami?lang=tr` adresini açın. **Bağlantıyı test et** düğmesi JSON destekleyen bir sağlayıcı varsa `example.com` için bir A sorgusu gönderir. Üç sonucu ayrı değerlendirin.
 
 | Gösterge | Nasıl okunur? |
 | --- | --- |
@@ -93,7 +107,7 @@ Sıkı sağlayıcı seçimi yalnızca Quad9 ile sınırlandırılmışsa sayfa J
 
 ## 3. Yanlış engeli düzeltin
 
-`/admin/dashboard?lang=tr` sayfasını yalnızca güvendiğiniz Worker üzerinde açın. Anahtarı giriş ekranına yazın. Anahtar sayfa belleğinde tutulur. Tarayıcı sayfasını yeniden yüklemek veya 15 dakika işlem yapmamak oturumu kapatır.
+Genel sunucuda yönetim kapalıdır. Kural, profil ve içe aktarma işlemleri için yalnızca kendi Worker’ınızda `/admin/dashboard?lang=tr` sayfasını açın. Anahtarı giriş ekranına yazın. Anahtar sayfa belleğinde tutulur. Tarayıcı sayfasını yeniden yüklemek veya 15 dakika işlem yapmamak oturumu kapatır.
 
 Örneğin `img.shop.example` açılmıyorsa şu yolu izleyin.
 

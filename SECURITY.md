@@ -6,13 +6,15 @@
 
 **Keep vulnerability details private.** Security fixes target the current `main` branch. Older commits and tags have no separate support line.
 
-1. If you already have a verified private contact for the [maintainer](https://github.com/hamzaciftci), use that channel. If GitHub offers **Report a vulnerability** on the [Security page](https://github.com/hamzaciftci/unfiltered-hub/security), you can use that private form.
-2. If neither option is available, use the [feature request form](https://github.com/hamzaciftci/unfiltered-hub/issues/new?template=feature_request.yml) only to request a private contact. For the problem, write “I need a private contact.” For the proposal, ask “How can I contact the maintainer privately?” Leave out all technical details, attachments, credentials and personal information. Wait for a verified private channel.
+1. GitHub private vulnerability reporting was disabled for this repository as of 16 December 2026. If you have a verified private channel to the maintainer, use it.
+2. If you need a private channel, use the [public feature request form](https://github.com/hamzaciftci/unfiltered-hub/issues/new?template=feature_request.yml) only to request a private contact. For the problem, write “I need a private contact.” For the proposal, ask “How can I contact the maintainer privately?” Leave out all technical details, attachments, credentials and personal information. Wait for a verified private channel.
 3. In private, include the affected commit, expected behavior, a minimal reproduction using synthetic data, likely impact and any suggested fix. Redact keys, IP addresses, real DNS history and account identifiers.
 
 The project's response targets are an initial reply within 48 hours, an update within seven days and a fix within 7–30 days depending on severity.
 
 ## What the Worker protects
+
+Before routing personal DNS traffic through the public Worker, review its [resolver and privacy settings](https://unfilteredhub-doh.nobetci-eczane.workers.dev/transparency?lang=en). The operator can see the names you query. The page cannot verify account-level logging or upstream retention. Administration is disabled on this instance. Never enter a key on the public sign-in page or point an authenticated import at it.
 
 | Boundary | Behavior and limits |
 | --- | --- |
@@ -34,13 +36,15 @@ The project's response targets are an initial reply within 48 hours, an update w
 
 **Açığın ayrıntılarını herkese açık paylaşmayın.** Güvenlik düzeltmeleri güncel `main` dalına uygulanır. Eski sürümler için ayrı destek verilmez.
 
-1. [Proje sahibine](https://github.com/hamzaciftci) doğrulanmış özel bir kanaldan ulaşın. [Güvenlik sayfasında](https://github.com/hamzaciftci/unfiltered-hub/security) **Report a vulnerability** seçeneği görünüyorsa özel formu kullanabilirsiniz.
-2. Özel bir kanal yoksa [öneri formunda](https://github.com/hamzaciftci/unfiltered-hub/issues/new?template=feature_request.yml) sorun alanına “Özel bir iletişim kanalı gerekiyor.” yazın. Öneri alanında yalnızca “Proje sahibine özel olarak nasıl ulaşabilirim?” diye sorun. Teknik ayrıntı, ek, anahtar veya kişisel bilgi paylaşmayın. Doğrulanmış özel kanalı bekleyin.
+1. 16 Aralık 2026 itibarıyla bu depoda GitHub üzerinden özel güvenlik açığı bildirimi kapalıdır. Proje sahibine ulaşabildiğiniz doğrulanmış özel bir kanal varsa onu kullanın.
+2. Özel bir kanal yoksa [herkese açık öneri formunda](https://github.com/hamzaciftci/unfiltered-hub/issues/new?template=feature_request.yml) sorun alanına “Özel bir iletişim kanalı gerekiyor.” yazın. Öneri alanında yalnızca “Proje sahibine özel olarak nasıl ulaşabilirim?” diye sorun. Teknik ayrıntı, ek, anahtar veya kişisel bilgi paylaşmayın. Doğrulanmış özel kanalı bekleyin.
 3. Özel raporda ilgili commit’i, beklenen davranışı, örnek verilerle tekrarlama adımlarını, olası etkiyi ve varsa çözüm önerisini belirtin. IP adreslerini, DNS geçmişini ve hesap bilgilerini çıkarın.
 
 İlk yanıt için 48 saat, durum güncellemesi için yedi gün, düzeltme için önem derecesine göre 7–30 gün hedeflenir.
 
 ### Gizlilik ve işletim
+
+Kişisel DNS trafiğinizi genel sunucuya yönlendirmeden önce [sağlayıcı ve gizlilik ayarlarını](https://unfilteredhub-doh.nobetci-eczane.workers.dev/transparency?lang=tr) inceleyin. Sunucu işletmecisi sorguladığınız alan adlarını görebilir. Bu sayfa hesap düzeyindeki günlükleri veya sağlayıcıların veri saklama sürelerini doğrulayamaz. Genel sunucuda yönetim kapalıdır. Bu sunucuya panelden veya içe aktarma aracıyla anahtar göndermeyin.
 
 - İstemci ve üst sağlayıcı bağlantılarında HTTPS kullanın. Cloudflare ve seçilen sağlayıcı DNS verilerini işleyebilir. GET adreslerinde sorgu görülebilir. Sayaçlar alan adı veya IP içermez. Önbellek, KV kuralları ve platform günlüklerini ayrıca inceleyin. Varsayılan yapılandırmada çağrı günlükleri, izler ve herkese açık istatistikler kapalıdır.
 - Kurulum, profil, DNS, tanılama, yerleşik liste ve giriş sayfası herkese açıktır. Yönetim verileri için `X-API-Key` veya [v3 HMAC imzası](DOCS.md#admin-api) gerekir. Eski imzalar geçersizdir. Tekrar ve hız kontrolleri Worker örneğiyle sınırlıdır. `ADMIN_ALLOWED_IPS` ek kısıtlama sağlar.
