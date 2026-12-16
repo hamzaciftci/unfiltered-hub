@@ -7,302 +7,145 @@
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
 [![CI](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](tsconfig.json)
-[![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)](package.json)
+[![Node.js 22.19 or 24+](https://img.shields.io/badge/Node.js-22.19%20or%2024%2B-339933?logo=node.js&logoColor=white)](package.json)
 [![RFC 8484](https://img.shields.io/badge/RFC-8484-5865F2)](https://datatracker.ietf.org/doc/html/rfc8484)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 **English** · [Türkçe](README.tr.md)
 
-[Quick Start](#quick-start) · [Features](#features) · [Free Tier Budget](#cloudflare-free-tier-budget) · [Security](#security-model) · [Architecture](#architecture) · [Documentation](#documentation)
+[Quick start](#quick-start) · [Features](#features) · [Budget](#cloudflare-free-tier-budget) · [Security](#security-model) · [Architecture](#architecture) · [Docs](#documentation)
 
 </div>
 
 ---
 
-A self-hosted DNS-over-HTTPS proxy on Cloudflare Workers that encrypts your DNS queries, blocks ads and trackers, and gives you full control over your DNS resolution.
 
-## What It Does
+**UnfilteredHub 3.0.0** is a personal DNS-over-HTTPS (DoH) proxy running on Cloudflare Workers. Set up a device, check why a domain was blocked and preview an exception before you apply it. The Worker can serve DNS with its built-in list and no database.
 
-UnfilteredHub sits between your devices and upstream DNS resolvers. Every DNS query from your device travels over HTTPS to your own Cloudflare Worker, which resolves it through one of three upstream providers (Cloudflare, Google, Quad9), applies ad/tracker blocking, caches the result, and returns it encrypted.
+## Quick start
 
-- Accepts DNS queries via RFC 8484 (JSON and wireformat, GET and POST)
-- Blocks ~300 embedded ad/tracker/malware domains, extensible via KV
-- Caches responses using Cloudflare Cache API with upstream TTL awareness
-- Selects the fastest upstream resolver using adaptive latency scoring
-- Protects against DNS abuse (rate limiting, DGA detection, dangerous query blocking)
-- Runs on Cloudflare's edge network (300+ locations, free tier)
-
-## What It Does NOT Do
-
-- **Does not provide anonymity.** Your Worker runs on your Cloudflare account. Cloudflare can see your queries. This encrypts the link between your device and the Worker, preventing ISP/network-level DNS inspection.
-- **Does not log individual queries.** Daily aggregate counters (total, blocked, cached) are stored if KV is configured. No per-domain or per-IP query logs exist.
-- **Does not filter content.** The blocklist targets advertising, tracking, and malware infrastructure. It does not block categories of websites.
-- **Does not replace a VPN.** DNS encryption hides which domains you look up. Your ISP still sees the IP addresses you connect to afterward.
-- **Does not guarantee uptime.** It depends on Cloudflare Workers availability and the three upstream resolvers.
-
-## Features
-
-| Category | Feature | Details |
-|----------|---------|---------|
-| **DNS Proxy** | RFC 8484 DoH | JSON (`?name=&type=`) and wireformat (`?dns=`, POST) |
-| **DNS Proxy** | Multi-upstream failover | Cloudflare DNS, Google DNS, Quad9 with adaptive EMA scoring |
-| **DNS Proxy** | DNSSEC pass-through | AD flag preserved from upstream; DO flag forwarded and cache-isolated |
-| **Blocking** | Embedded core blocklist | ~300 domains (ads, trackers, malware, crypto miners, telemetry) |
-| **Blocking** | KV snapshot blocklist | Single-key snapshot, loaded to memory every 5 min — zero per-query KV reads |
-| **Blocking** | Allowlist override | `@domain` entries always resolve, even if a parent is blocked |
-| **Blocking** | Subdomain matching | `ads.example.com` blocked if `example.com` is in the list |
-| **Cache** | JSON **and wireformat** | Both `?name=` and `?dns=`/POST paths cached (real DoH clients use wireformat) |
-| **Cache** | DNS transaction ID rewrite | Cached wire responses are re-stamped with each client's own query ID |
-| **Cache** | TTL from upstream | Positive: clamped 60s–3600s; negative (NXDOMAIN/NODATA): 30s–300s |
-| **Cache** | DNSSEC-aware keys | `do` and `cd` flags are part of the cache key to prevent AD flag mismatch |
-| **Abuse** | Per-IP rate limiting | 200 queries/min, **in-memory** (zero KV cost), 5-min block on exceed |
-| **Abuse** | DGA detection | Shannon entropy + vowel heuristic on leftmost label |
-| **Abuse** | Dangerous type blocking | ANY, CHAOS, oversized TXT refused with RCODE=5 |
-| **Stats** | Buffered daily counters | Exact in-memory counts, flushed to KV at most every 5 min per isolate |
-| **UI** | Landing page | Dark theme, TR/EN, feature showcase, live impact widget |
-| **UI** | Setup wizard | 3-step guide with QR code, device detection, connection test |
-| **UI** | Admin dashboard | Login, stats cards, 7-day chart, KV blocklist CRUD |
-| **UI** | Blocklist viewer | Paginated, searchable, export as TXT/JSON |
-| **UI** | Transparency page | Public system status: resolvers, scores, policies, blocklist size |
-| **UI** | /whoami diagnostic | Hashed client ID, resolver, cache, abuse flag, country |
-| **Profiles** | Apple .mobileconfig | One-tap DoH setup for iOS/iPadOS/macOS |
-| **Profiles** | Android guide + config | DNS stamp, app configs (Intra, Nebulo), manual instructions |
-| **Admin** | API key auth | X-API-Key header, constant-time compare, optional HMAC-SHA256 |
-| **Admin** | IP whitelist | Optional ADMIN_ALLOWED_IPS restriction |
-| **Admin** | Brute-force protection | 10 failed attempts/5min triggers IP block |
-
-## Quick Start
-
-**Prerequisites:** Node.js 22+, npm 10+, and a free [Cloudflare account](https://dash.cloudflare.com/sign-up).
+Use Node.js `^22.19.0 || >=24.0.0` and npm 10 or later. The local checks do not need a Cloudflare account.
 
 ```bash
-# 1. Clone and install
 git clone https://github.com/hamzaciftci/unfiltered-hub.git
 cd unfiltered-hub
-npm ci
-
-# 2. Run type checks, all tests, and a Worker dry-run build
+npm ci --ignore-scripts
 npm run check
+npx playwright install chromium
+npm run test:browser
+npm run dev
+```
 
-# 3. Authenticate with Cloudflare
+`npm run check` runs TypeScript, Vitest, a dry-run Worker build and Miniflare integration tests. Browser tests use that build. Open the URL printed by Wrangler. `/health` verifies the HTTP handler. `/whoami` can send a sample DNS request to this Worker. A valid answer confirms that request only. The device's default DNS route remains unverified.
+
+### Connect a device
+
+Open `/setup` on your HTTPS Worker. Choose a device or browser, confirm the host and review the generated address. Save the old DNS settings first.
+
+- **Apple** · Review the unsigned `.mobileconfig` before installing. Remove the profile to restore the previous configuration.
+- **Android** · Use an app that accepts a custom DoH URL, such as Intra. The Android Private DNS hostname field expects DoT. This Worker serves HTTPS. The JSON export and DNS Stamp describe the same filtered endpoint.
+- **Browsers and Windows** · Choose a custom secure DNS provider in Chrome, Edge or Firefox. This covers that browser only.
+- **QR** · The QR code contains the HTTPS endpoint only. Scanning it does not install DNS settings.
+
+### Publish your own Worker
+
+Confirm the target account, bindings and budget in [wrangler.toml](wrangler.toml) and review the [production checklist](PRODUCTION_CHECKLIST.md). Only run the following when you intend to publish to that account.
+
+```bash
 npx wrangler login
-
-# 4. Deploy
+npx wrangler whoami
 npm run deploy
 ```
 
-Your Worker URL will be printed:
+Use your actual HTTPS origin in place of `dns.example.com`. For example, `https://dns.example.com/dns-query?name=example.com&type=A` returns DNS JSON if a compatible provider is available. A GET URL contains the question. Prefer binary POST when the client supports it.
 
-```
-Published unfilteredhub-doh
-  https://unfilteredhub-doh.YOUR-ACCOUNT.workers.dev
-```
+## Features
 
-Test it:
+| Entry point | What you can do |
+|---|---|
+| `/dns-query` | Send [RFC 8484](https://www.rfc-editor.org/rfc/rfc8484) wire queries using GET `?dns=` or POST `application/dns-message`, or JSON GET `?name=&type=` |
+| `/setup` | Generate an Apple profile, Android configuration, DNS Stamp and QR code from one verified hostname format |
+| `/whoami` | See HTTP reachability, the sample DNS result and the limits of device verification. JSON is available with `?format=json` |
+| `/blocklist` | Search the built-in domains, browse pages or export `/blocklist.txt` and `/blocklist.json`. Personal rules stay private |
+| `/transparency` | Inspect build information, provider order, scores and cache policy. Also supports `?format=json` |
+| `/admin/dashboard` | Sign in, view aggregate UTC counters, inspect decisions, manage rules and compare policies |
+| `/api/impact` | Public totals are off by default. Returns `{"available":false}` when disabled or data is missing |
+
+### Storage and rule management
+
+| Configuration | Capabilities |
+|---|---|
+| No bindings | Core filter, in-memory limits, Cache API, DNS forwarding, public information and setup |
+| `BLOCKLIST` KV | Personal allows and blocks, cached snapshot and approximate daily statistics. Use a single editor in legacy mode |
+| KV + `RULE_STORE` | SQLite Durable Object for version checks, queued publication, imports, profiles, schedules and undo |
+| KV + `STATS_STORE` | SQLite Durable Object for deduplicating daily batches and coordinating KV writes |
+
+For an existing deployment, back up the active snapshot and review migration tags first. The optional bindings and SQLite migration are shown together in [wrangler.toml](wrangler.toml). Legacy entries remain personal rules. See [USAGE.md](USAGE.md) for setup and [DOCS.md](DOCS.md) for the API and storage model.
+
+1. Open **Rule check**. Enter a host, such as `img.shop.example`. The server evaluates the policy without an upstream lookup. The result shows the matching parent, the source and its priority.
+2. Preview an allow or block for the smallest useful domain. Every rule covers its descendants. Personal allows take priority, then manual blocks, focus hours, imported rules and the built-in list. An allowed name may still fail upstream.
+3. Review the before/after decisions and confirm. A revision conflict requires a refresh and a new preview. In coordinated mode you can restore the preceding revision. Publication, KV propagation and client caches may delay the visible result.
+4. In **Profiles & focus**, compare Balanced, Strict or Custom on the same samples. Strict adds six domains to Balanced. Custom controls the built-in and imported lists and adds extra blocks. Only one profile is active across `/dns-query`. Personal rules survive profile changes.
+5. Focus hours are off by default. Select the time zone, start days, hours and domains. An end time earlier than the start crosses midnight. Preview the current effect before saving. The panel shows the next transition and offers 15- or 60-minute pauses.
+
+### Refresh imported lists
+
+Use local files you have permission to use. Start with an offline preview.
 
 ```bash
-curl 'https://unfilteredhub-doh.YOUR-ACCOUNT.workers.dev/dns-query?name=example.com&type=A'
+npm run import -- --hosts hosts.txt --adguard filter.txt
 ```
 
-**Optional — enable KV for extended blocklist and stats:**
-
-```bash
-npx wrangler kv namespace create BLOCKLIST
-# Add the returned ID to wrangler.toml under [[kv_namespaces]]
-npx wrangler secret put ADMIN_KEY
-# Enter a strong key (min 16 chars — e.g. openssl rand -hex 32).
-# Weak/default keys (test-secret-123, changeme, password, ...) are
-# REJECTED at runtime: the admin API stays disabled until a real
-# secret is set. Never put ADMIN_KEY in wrangler.toml.
-npx wrangler deploy
-```
-
-**Local development secrets:** copy `.dev.vars.example` to `.dev.vars` and
-fill in `ADMIN_KEY`. `.dev.vars` is gitignored; `wrangler dev` picks it up
-automatically. Production always uses `wrangler secret put ADMIN_KEY`.
-
-## Cloudflare Free Tier Budget
-
-This project is explicitly engineered to fit the Workers free tier:
-
-| Limit (free tier) | Budget | How it's respected |
-|---|---|---|
-| 1,000 KV **writes**/day | Stats flush only | Abuse/rate-limit: 0 writes (in-memory). Stats: buffered, ≤1 write / 5 min / isolate (~288/day worst case). Admin ops: 1 write per mutation. |
-| 100,000 KV **reads**/day | 1 read / 5 min / isolate | Blocklist is a single snapshot key cached in memory; DNS queries never read KV directly. |
-| 100,000 requests/day | — | Typical personal DoH usage: 5–20k queries/day; the Cache API absorbs repeats. |
-| 10 ms CPU/request | — | Hot path is Set lookups + header parsing. Snapshot parse (~30k domains) happens once per 5 min in the background (stale-while-revalidate). Keep the imported snapshot ≤ ~30k entries (`MAX_DOMAINS` in the import script). |
-
-Trade-offs made for the free tier (documented, deliberate):
-- Rate limiting is **per-isolate**: an attacker spread across many PoPs gets N× the per-minute cap. Each isolate still blocks independently, and KV's ~60s eventual consistency made the old KV-based limiter no stricter in practice.
-- Stats are **eventually written**: an isolate that dies before its 5-minute flush loses that buffer (undercount, never overcount).
-- Blocklist changes propagate to all isolates **within 5 minutes** (the snapshot TTL); the isolate serving the admin request updates instantly.
-
-## Security Model
-
-**Threat model:** Prevent network-level observers (ISPs, public Wi-Fi operators) from seeing DNS queries in plaintext.
-
-**What is encrypted:**
-- Device to Worker: HTTPS (TLS 1.3 on Cloudflare edge)
-- Worker to upstream: HTTPS (Cloudflare/Google/Quad9 DoH endpoints)
-
-**What is NOT encrypted:**
-- Worker execution context — Cloudflare processes queries in cleartext within the isolate
-- IP addresses of resolved domains — visible to the network after DNS resolution
-
-**Authentication layers (Admin API):**
-
-| Layer | Mechanism | Purpose |
-|-------|-----------|---------|
-| 1 | Rate limiting | 10 failed auth / 5 min, 100 total / 10 min per IP |
-| 2 | IP whitelist | Optional `ADMIN_ALLOWED_IPS` env var |
-| 3 | API key | `X-API-Key` header, constant-time comparison |
-| 4 | HMAC signatures | Optional `X-Timestamp` + `X-Signature`, 5-min replay window |
-
-Query-parameter auth (`?key=`) is explicitly rejected to prevent key leakage in access logs.
-
-**KV failure behavior:** All DNS-critical paths fail-open. If KV is unavailable, the extended blocklist snapshot and stats are skipped but DNS resolution continues using the embedded core blocklist. Rate limiting is unaffected — it is fully in-memory.
-
-## Abuse Protection
-
-The `/dns-query` endpoint is public. Three layers protect against misuse:
-
-**Layer 1 — Dangerous query blocking.** ANY queries (amplification vector), CHAOS class queries (info disclosure), and oversized TXT queries (>2048 bytes) are refused with DNS RCODE=5 (REFUSED).
-
-**Layer 2 — DGA detection.** Domain labels are checked for bot-generated patterns:
-- Labels >25 characters with zero vowels
-- Labels >10 characters with Shannon entropy >3.5
-
-DGA-flagged queries are allowed but marked `suspicious`. They are not blocked on first occurrence.
-
-**Layer 3 — Per-IP rate limiting (in-memory).** Per-isolate counters enforce:
-- 200 queries/min hard cap — exceed triggers a 5-minute IP block
-- 3 suspicious queries/min — exceed triggers a 5-minute IP block
-
-Blocked IPs receive HTTP 429 with `Retry-After` header.
-
-**Why in-memory instead of KV?** KV allows only 1,000 writes/day on the free
-tier — a per-query counter burns through that in hours and silently disables
-protection. KV is also eventually consistent (~60s), which makes sub-minute
-windows unreliable anyway. In-memory buckets are exact within an isolate,
-cost nothing, and a given client IP is routed to the same PoP in practice.
-Memory is bounded (10k tracked IPs per isolate, LRU eviction).
-
-All abuse responses use DNS REFUSED (RCODE=5), not NXDOMAIN, so clients can distinguish "query refused" from "domain does not exist."
-
-## Transparency Philosophy
-
-UnfilteredHub exposes its internals to users rather than hiding them.
-
-- `/transparency` — Public page showing all active resolvers, their live scores, abuse protection thresholds, cache policy, and blocklist sources. No authentication required.
-- `/blocklist` — Full searchable, paginated view of every domain in the core blocklist. Export as TXT or JSON.
-- `/whoami` — Connection diagnostic showing hashed client ID (SHA-256, first 12 hex chars — never the real IP), active resolver, cache status, abuse flag, and country.
-- `/api/impact` — Live stats JSON (total queries, blocked, cache rate, abuse prevented, avg latency) used by the landing page widget. Returns `available: false` when KV is down instead of fabricating numbers.
-- `X-Resolver`, `X-Resolver-Score`, `X-Cache`, `X-Abuse-Flag` headers on every DNS response.
-
-Admin API keys, IP whitelists, and KV internal keys are never exposed through any public endpoint.
+This compares with an empty list and reports sizes and skipped entries. For a diff against an existing installation, use the documented authenticated preview. Publication requires licenses, a reviewed revision and an explicit apply flag. Shrinking by more than 25% requires separate confirmation. See [USAGE.md](USAGE.md) and [DOCS.md](DOCS.md) before publishing. Do not overwrite the KV snapshot directly.
 
 ## Architecture
 
-```
-                         ┌─────────────────────────────────────────────┐
-                         │            Cloudflare Worker                │
-                         │                                             │
-  ┌────────┐   HTTPS     │  ┌─────────┐    ┌──────────┐               │
-  │ Device ├────────────►│  │  Router  ├───►│  Abuse   │               │
-  └────────┘             │  │ index.ts │    │  Check   │               │
-                         │  └────┬────┘    └────┬─────┘               │
-                         │       │              │                      │
-                         │  ┌────▼────┐    ┌────▼─────┐               │
-                         │  │  Block  │    │  Cache   │               │
-                         │  │  Check  │    │  Lookup  │               │
-                         │  └────┬────┘    └────┬─────┘               │
-                         │       │              │                      │
-                         │       │         ┌────▼──────────────┐      │
-                         │       │         │ Adaptive Resolver │      │
-                         │       │         │ (EMA scoring)     │      │
-                         │       │         └────┬──────────────┘      │
-                         │       │              │                      │
-                         └───────┼──────────────┼──────────────────────┘
-                                 │              │
-                      NXDOMAIN   │              │  HTTPS
-                      (blocked)  │              │
-                                 │    ┌─────────▼─────────┐
-                                 │    │  Cloudflare DNS    │
-                                 │    │  Google DNS        │
-                                 │    │  Quad9             │
-                                 │    └───────────────────┘
-                                 │
-                    ┌────────────▼────────────┐
-                    │ Response flow:          │
-                    │  1. Blocklist → NXDOMAIN│
-                    │  2. Cache → HIT         │
-                    │  3. Upstream → resolve   │
-                    │  4. Cache write (bg)     │
-                    │  5. Stats record (bg)    │
-                    └─────────────────────────┘
+```text
+Device → HTTPS Worker → parse and validate → abuse checks → domain policy
+    ├─ Block → local NXDOMAIN
+    ├─ Cache hit → aged answer
+    └─ Cache miss → eligible provider → validate and age → reply and cache if eligible
+
+Admin → RuleStore → versioned KV snapshot → per-isolate policy
+UTC counters → optional StatsStore → KV → authenticated dashboard
 ```
 
-**Source layout:**
+- **Providers** · Cloudflare and Google support JSON and wire requests here. Google JSON uses `/resolve`. Quad9 is wire-only in this implementation. Adaptive ranking uses latency and failure history. `UPSTREAM` sets preference. With `UPSTREAM_STRICT="true"`, configure an explicit compatible list. An empty or incompatible selection leaves no fallback.
+- **Cache** · The Worker evaluates rules before cache access. Positive entries have a 3,600-second ceiling. Negative entries require SOA information and have a 300-second ceiling. TTL and HTTP age can reduce both to zero. SERVFAIL is never served as a cached DNS answer. A short failure cooldown limits repeated upstream calls.
+- **Protocol** · Wire transaction IDs follow the requesting client. Cache keys account for DO/CD and upstream policy. Private EDNS options and OPT-bearing replies bypass shared reuse. `DNS_PRIVACY="true"` removes client subnet information. DNSSEC validation depends on the upstream.
+- **Local blocks** · A blocked query returns NXDOMAIN. `EXTENDED_ERRORS="true"` enables EDE 15 or 17 for compatible EDNS clients without publishing personal rule text.
 
-```
-src/
-├── index.ts           Router, DNS handler orchestration
-├── resolver.ts        Multi-upstream with adaptive EMA scoring
-├── blocker.ts         Domain matching, NXDOMAIN response builders
-├── blocklist.ts       Embedded ~300-domain Set
-├── abuse.ts           In-memory rate limiting, DGA detection, type blocking
-├── cache.ts           Cache API read/write (JSON + wireformat, ID rewrite)
-├── dnsWire.ts         DNS wireformat parse/build helpers (question, TTL, EDNS)
-├── stats.ts           Buffered KV counters (flush every 5 min)
-├── utils.ts           Shared: escHtml, getClientIp, detectLang, DNS headers
-├── admin.ts           Admin API routing (stats, blocklist CRUD)
-├── adminAuth.ts       Auth pipeline (API key, HMAC, IP whitelist)
-├── rateLimiter.ts     Admin brute-force protection
-├── dashboard.ts       Admin dashboard HTML/JS
-├── landing.ts         Landing page with impact widget
-├── impactWidget.ts    Live stats widget (HTML/CSS/JS)
-├── whoami.ts          /whoami endpoint (JSON + HTML)
-├── transparency.ts    /transparency endpoint
-├── blocklistViewer.ts /blocklist paginated viewer
-├── setup.ts           Setup wizard with QR code encoder
-├── apple-profile.ts   iOS/macOS .mobileconfig generator
-└── android-profile.ts Android guide, DNS stamp, JSON config
-```
+| Code | Responsibility |
+|---|---|
+| `src/index.ts`, `dnsJson.ts`, `dnsWire.ts`, `resolver.ts`, `cache.ts` | Requests, protocol checks, provider selection and cache lifetime |
+| `blocklist.ts`, `blocker.ts`, `policy.ts`, `listImport.ts`, `ruleStore.ts` | Domain rules, list formats, focus schedules, publication and rollback |
+| `abuse.ts`, `admin.ts`, `adminAuth.ts`, `rateLimiter.ts` | DNS limits, API endpoints, access and request limits |
+| `stats.ts`, `statsStore.ts`, `impactWidget.ts` | Daily counts and optional public summaries |
+| `ui*.ts`, `landing.ts`, `dashboard.ts`, `setup.ts`, `*-profile.ts` | Shared UI, dashboard, setup and profiles |
+| `whoami.ts`, `transparency.ts`, `blocklistViewer.ts` | Diagnostics and public policy information |
 
-## Limitations
+## Security model
 
-- **Cloudflare Workers free tier**: 100,000 requests/day, 10ms CPU/request, 1,000 KV writes/day. Sufficient for personal use (one household). Not designed for public resolver scale. See the *Cloudflare Free Tier Budget* section for how each limit is respected.
-- **No KV = reduced features**: Without KV configured, the extended blocklist snapshot and persisted stats are disabled. Rate limiting (in-memory), the core embedded blocklist, caching, and upstream resolution all still work.
-- **Rate limiting is per-isolate**: In-memory counters are exact within one isolate but not shared globally. A distributed attacker gets a multiple of the per-minute cap; each isolate still blocks independently.
-- **Android Private DNS limitation**: Android's native Private DNS uses DNS-over-TLS (DoT), which Cloudflare Workers cannot serve. Android users must use app-level DoH (Chrome, Firefox, Intra) or the setup wizard's guide.
-- **No manual cache purge endpoint**: Cached DNS entries expire naturally via TTL (positive 60s–3600s, negative 30s–300s). There is no admin endpoint to force-purge a cached entry. Newly blocked domains stop resolving immediately (the blocklist is checked before the cache), but unblocked domains may serve a cached answer until TTL expiry.
-- **Stats undercount slightly**: Counters buffer in memory and flush every 5 minutes; an isolate that dies before flushing loses its buffer. Counts are exact otherwise (no sampling).
-- **Blocklist propagation delay**: Snapshot changes reach all isolates within the 5-minute snapshot TTL.
+DoH encrypts the device-to-Worker and Worker-to-provider links. Cloudflare and the selected upstream can process DNS data. Destination IPs remain visible on the network. DNS filtering cannot separate ads served from the same host as wanted content or provide VPN anonymity.
 
-## Production Checklist
+- The application keeps aggregate counters without a per-query history. The checked-in configuration disables Worker logs and traces. Account settings, external proxies, upstream logging and client history need separate review. Enable `PUBLIC_STATS="true"` only if you want to share daily totals.
+- Set a strong random `ADMIN_KEY` through `npx wrangler secret put ADMIN_KEY`. For local development, copy `.dev.vars.example` to the ignored `.dev.vars`. Never put the key in a URL or tracked file. Missing, short (under 16 characters) or known weak keys disable admin access.
+- The dashboard keeps the key in page memory, sends `X-API-Key`, and signs out on refresh or 15 minutes of inactivity. `ADMIN_ALLOWED_IPS` optionally restricts access. HMAC clients must use the current timestamp, nonce and body-bound signature format in [DOCS.md](DOCS.md). Replay checks are local to a Worker instance.
+- DNS limits use bounded, per-isolate memory. The policy checks dangerous query types and suspicious labels, including high-entropy names. The default cap is 200 requests per minute per IP. Excessive or repeatedly suspicious traffic can trigger a five-minute block. HTTP 429 includes `Retry-After`. Admin reads, writes and failed attempts have separate limits.
 
-See [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) for a detailed review of:
+## Cloudflare free tier budget
 
-- Worker request limits and CPU time estimation
-- KV failure behavior (fail-open vs fail-closed) for every component
-- Cold start impact and memory usage
-- Rate limit threshold analysis
-- DGA false positive risk assessment
-- Cache invalidation edge cases
-- DNSSEC AD flag consistency
+Allow for [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) of 100,000 requests per day and 10 ms CPU per request, plus [KV limits](https://developers.cloudflare.com/kv/platform/limits/) of 100,000 reads and 1,000 writes per day on Free. Check [Durable Objects limits](https://developers.cloudflare.com/durable-objects/platform/limits/) and remaining account capacity before enabling optional storage.
+
+- A cache hit still invokes the Worker. Every active isolate can load its own rules and flush counters. Large snapshots cost CPU and memory.
+- KV updates are [eventually consistent](https://developers.cloudflare.com/kv/concepts/how-kv-works/). The local snapshot refresh interval is five minutes. Propagation can take longer. A failed refresh retains a valid in-memory snapshot when available. A cold Worker may fall back to built-in filtering.
+- Statistics are approximate. Short-lived instances can lose unflushed counts and parallel KV-only writes can overlap. Counters use UTC dates and eight-day retention. Visible dashboards poll every five minutes while signed in. Background tabs pause automatic refresh.
 
 ## Documentation
 
-| Document | Purpose |
-|----------|---------|
-| [README.tr.md](README.tr.md) | Turkish version of this README |
-| [USAGE.md](USAGE.md) | Device setup, endpoints, and day-to-day usage |
-| [DOCS.md](DOCS.md) | Protocol details and internal architecture |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Development workflow and contribution rules |
-| [SECURITY.md](SECURITY.md) | Vulnerability reporting and security policy |
-| [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) | Operational limits and production review |
+[USAGE.md](USAGE.md) covers devices and daily operations. [DOCS.md](DOCS.md) covers protocol and API details. Review [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) before contributing, reporting issues or publishing.
 
-Every push and pull request runs type checking, all 49 tests, a production Worker dry-run build, and a production-dependency audit through GitHub Actions.
+[CI](.github/workflows/ci.yml) checks Node 22 and 24, runs browser flows on Node 24 and audits dependencies.
 
 ## License
 
