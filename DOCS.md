@@ -1,494 +1,185 @@
-# unfilteredhub-doh — Detayli Teknik Dokumantasyon
+# UnfilteredHub v3 teknik kılavuzu
 
-Bu dokuman, unfilteredhub-doh projesinin tum teknik detaylarini, kaynak kod yapisini, her modulun isleyisini ve gelismis yapilandirma seceneklerini kapsar.
+Cihaz kurulumu ve günlük kullanım için [USAGE.md](USAGE.md), hesap ve dağıtım kontrolleri için [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) dosyasını okuyun. Bu belge kaynak kodun davranışını açıklar. Bir Cloudflare hesabının etkin ayarlarını doğrulamaz.
 
----
+## Yerel geliştirme
 
-## Icerik
+Node.js 22.19+ veya 24, npm 10+ ve kilitli bağımlılıkları kullanın.
 
-- [Genel Bakis](#genel-bakis)
-- [Kaynak Kod Yapisi](#kaynak-kod-yapisi)
-- [Modul Detaylari](#modul-detaylari)
-  - [index.ts — Ana Router](#indexts--ana-router)
-  - [blocker.ts — DNS Engelleme Motoru](#blockerts--dns-engelleme-motoru)
-  - [blocklist.ts — Gomulu Blocklist](#blocklistts--gomulu-blocklist)
-  - [cache.ts — DNS Onbellek Katmani](#cachets--dns-onbellek-katmani)
-  - [stats.ts — Istatistik Sayaclari](#statsts--istatistik-sayaclari)
-  - [admin.ts — Admin API](#admints--admin-api)
-  - [landing.ts — Landing Page](#landingts--landing-page)
-  - [apple-profile.ts — Apple Profil Olusturucu](#apple-profilets--apple-profil-olusturucu)
-- [DNS Protokolu Detaylari](#dns-protokolu-detaylari)
-- [Blocklist Sistemi](#blocklist-sistemi)
-- [Cache Mekanizmasi](#cache-mekanizmasi)
-- [Istatistik Sistemi](#istatistik-sistemi)
-- [Guvenlik Modeli](#guvenlik-modeli)
-- [Performans Notlari](#performans-notlari)
-- [Hata Ayiklama](#hata-ayiklama)
-- [Bilinen Sinirlamalar](#bilinen-sinirlamalar)
-
----
-
-## Genel Bakis
-
-unfilteredhub-doh, Cloudflare Workers uzerinde calisan tek dosyadan olusan (bundle) bir DNS-over-HTTPS proxy'sidir. TypeScript ile yazilmistir ve Wrangler CLI ile build/deploy edilir.
-
-**Temel akim:**
-
-1. Istemci HTTPS uzerinden DNS sorgusu gonderir
-2. Worker domain'i parse eder
-3. Blocklist kontrolu yapar (KV + gomulu liste)
-4. Engelleniyorsa NXDOMAIN doner
-5. Cache kontrolu yapar
-6. Cache varsa cache'den doner
-7. Yoksa Cloudflare DNS'e iletir
-8. Cevabin cache'ler ve istatistik kaydeder (arka planda)
-9. Cevapin istemciye doner
-
----
-
-## Kaynak Kod Yapisi
-
-```
-src/
-├── index.ts          # 200 satir — Ana router, DNS proxy, tum modullerin entegrasyonu
-├── blocker.ts        # 137 satir — Domain engelleme mantigi, wireformat parser
-├── blocklist.ts      # 386 satir — ~300 reklam/tracker domain (Set<string>)
-├── cache.ts          # 110 satir — Workers Cache API ile DNS onbellekleme
-├── stats.ts          # 108 satir — Gunluk sorgu istatistikleri (KV)
-├── admin.ts          # 160 satir — API key ile korunan yonetim endpoint'leri
-├── landing.ts        # 437 satir — Bilingual landing page HTML generator
-└── apple-profile.ts  #  92 satir — .mobileconfig XML generator
+```sh
+npm ci --ignore-scripts
+npm run check
+npm run test:browser
 ```
 
-**Toplam:** ~1.630 satir TypeScript
+| Komut | İşlev |
+| --- | --- |
+| `npm run typecheck` | `src` altında TypeScript tür denetimi |
+| `npm test` | Node üzerinde Vitest. Sağlayıcı yanıtları taklit edilir. Sayaç testlerinde `node:sqlite` kullanılır. |
+| `npm run build` | Wrangler dry-run ile `dist/index.js` üretimi |
+| `npm run test:worker` | Derlenmiş paketi yerel Miniflare üzerinde sınar. Önce build gerekir. |
+| `npm run check` | Sırayla tür denetimi, Vitest, build ve Worker testleri |
+| `npm run test:browser` | Derlenmiş paketle Playwright ve yerel Worker. Chromium gerekir. |
+| `npm run dev` | Yerel Wrangler sunucusu. Normal DNS çözümlemesi dış sağlayıcılara gidebilir. |
 
----
+`src/index.ts` Worker giriş noktasıdır. `/health` sürümü `package.json` üzerinden alır. `/transparency?format=json` hizmet ayarlarını ve sağlayıcı yeteneklerini gösterir. `/health` çağrısı sağlayıcıları sınamaz. `/whoami?format=json` cihazın DNS yolunu `unverified` ve `using_unfilteredhub` alanını `null` döndürür.
 
-## Modul Detaylari
+## Yapılandırma
 
-### index.ts — Ana Router
+`wrangler.toml` içindeki metin değişkenlerinde `"true"` ve `"false"` kullanılır. Gizli anahtarı repoya veya bu dosyaya yazmayın.
 
-**Gorev:** Tum HTTP isteklerini uygun handler'a yonlendirir.
+| Ad | Varsayılan ve etkisi |
+| --- | --- |
+| `UPSTREAM` | Öncelik sırası `cloudflare,google,quad9`. Örnek tercih `google,cloudflare`. |
+| `UPSTREAM_STRICT` | Kapalı. Açılınca yalnızca `UPSTREAM` içinde adı geçen bilinen sağlayıcılar seçilir. Boş veya uyumsuz aday listesi dışarıya istek göndermeden çözümlemeyi durdurur. |
+| `DNS_PRIVACY` | Açık. İkili istekteki EDNS Client Subnet (ECS) kaldırılır. Google JSON sorgusunda `edns_client_subnet=0.0.0.0/0` istenir. |
+| `EXTENDED_ERRORS` | Kapalı. Açılınca yerel engeller için EDNS istemcilerine EDE eklenir. |
+| `PUBLIC_STATS` | Kapalı. Açılınca KV’deki günlük toplu veriler `/api/impact` ve ana sayfada kullanılabilir. |
+| `STATS_ENABLED` | Açık. `"false"` seçildiğinde yeni DNS sayımları ile herkese açık istatistik gösterimi durur. Kurallar çalışmayı sürdürür. Önceden planlanan kayıtlar tamamlanabilir. |
+| `ADMIN_KEY` | Secret. Eksik veya zayıf olduğunda korunan yönetim istekleri 503 döner. Yerel geliştirmede `.dev.vars` kullanılır. |
+| `ADMIN_ALLOWED_IPS` | İsteğe bağlı, virgülle ayrılmış tam adresler. Yönetim kısıtı `CF-Connecting-IP` üzerinden uygulanır. |
+| `BLOCKLIST` | KV namespace. Dinamik kural görüntüsü ve günlük sayaçları tutar. |
+| `RULE_STORE` | SQLite Durable Object, `RuleStore`. `BLOCKLIST` ile sürümlü yazma, içe aktarma ve geri alma sağlar. |
+| `RULE_SEED_SHA256` | İlk kurulum için isteğe bağlı bütünlük denetimi. Önceki KV değerinin satır sonları dahil tam UTF-8 içeriğinin SHA-256 hex özeti kullanılır. Geçiş adımları için [yayın kontrol listesine](PRODUCTION_CHECKLIST.md) bakın. |
+| `STATS_STORE` | SQLite Durable Object, `StatsStore`. Sayaç paketlerini tekilleştirir ve sonuçları `BLOCKLIST` bağlantısına aktarır. |
+| `ADMIN_LIMITER` | İsteğe bağlı ek yönetim sınırı. Yerel okuma, yazma ve hatalı giriş sayaçları ayrı çalışır. |
 
-**Env Interface:**
-```typescript
-interface Env {
-  BLOCKLIST?: KVNamespace;  // Opsiyonel KV blocklist
-  ADMIN_KEY?: string;       // Admin API key (wrangler secret)
-}
+Yalnızca temel DNS için KV, Durable Object veya yönetici anahtarı gerekmez. SQLite sınıfları için bağlama ve migration örnekleri `wrangler.toml` içindedir. Var olan kurulumu güncellerken önce etkin migration geçmişini ve kural yedeğini kontrol edin.
+
+## DNS yolu
+
+1. `index.ts` yöntemi ve istek biçimini ayırır. `dnsJson.ts` ve `dnsWire.ts` soruyu doğrular.
+2. `abuse.ts` IP başına yerel sayaçları ve sorgu türünü denetler. ANY, CHAOS veya büyük TXT için REFUSED üretilebilir. Dakikada 200 sorgu sınırının aşılması veya üç şüpheli sorgu beş dakikalık sınıra yol açar. Bu sayılar Worker süreci başınadır.
+3. `blocker.ts` ve `policy.ts` alan adını ve üst alanları değerlendirir. Yerel engelde NXDOMAIN üretilir. Önbelleğe ve üst sağlayıcıya gidilmez.
+4. `cache.ts` Cloudflare Cache API üzerinde biçim ve politika ile uyumlu yanıtı arar. İsabette işlem kimliği ve kalan süreler güncellenir.
+5. `resolver.ts` uyumlu adayları sırayla dener. Yanıt doğrulanır. Uygun yanıtın saklanması ve günlük sayım `ctx.waitUntil` üzerinden yürütülür.
+
+| İstek | Biçim |
+| --- | --- |
+| `GET /dns-query?name=example.com&type=A&do=1&cd=0` | JSON. Varsayılan tür A. `do` DNSSEC verisi ister, `cd` üst sağlayıcıya doğrulama tercihinin iletilmesini sağlar. |
+| `GET /dns-query?dns=…` | Dolgusuz Base64URL ile kodlanmış tek DNS sorusu |
+| `POST /dns-query` | Ham DNS iletisi. `Content-Type: application/dns-message`, en fazla 65.535 bayt |
+| `OPTIONS /dns-query` | Herkese açık DoH için CORS ön isteği |
+
+İkili ileti [RFC 8484](https://www.rfc-editor.org/rfc/rfc8484.html) biçimindedir. JSON, sağlayıcıya özgü ayrı bir arayüzdür. Worker DNSSEC imzasını kendisi doğrulamaz. İkili soruda standart sorgu ve en çok bir EDNS0 OPT kabul edilir. Geçersiz biçim üst sağlayıcıya aktarılmaz.
+
+### Sağlayıcı seçimi
+
+| Sağlayıcı | JSON GET | İkili GET ve POST |
+| --- | --- | --- |
+| [Cloudflare](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/make-api-requests/dns-json/) | `https://cloudflare-dns.com/dns-query` | `https://cloudflare-dns.com/dns-query` |
+| [Google](https://developers.google.com/speed/public-dns/docs/doh) | `https://dns.google/resolve` | `https://dns.google/dns-query` |
+| [Quad9](https://docs.quad9.net/services/) | Aday listesinden çıkarılır | `https://dns.quad9.net/dns-query` |
+
+Sıkı seçim kapalıyken adı yazılmamış sağlayıcılar listenin sonuna eklenir. Sıralamada başarı gecikmesinin üstel ortalaması ve hata oranı kullanılır. Puan `0.7 × gecikme + 300 × hata oranı` olarak hesaplanır. Düşük puan önce denenir. Eşitlikte yapılandırmadaki öncelik kullanılır. Yerel ölçüm penceresi 10 dakikadır.
+
+Sağlayıcı başına en çok üç saniye ve tüm denemeler için beş saniye ayrılır. Süreye gövde okuması dahildir. Yönlendirme izlenmez. Hatalı HTTP durumu, geçersiz içerik türü, soru uyuşmazlığı, eksik veya bozuk gövde ve SERVFAIL başka bir uyumlu adayın denenmesine neden olabilir. Geçerli NXDOMAIN çözümleme sonucudur ve tekrar gönderilmez. Bütün adaylar başarısız olursa HTTP 502 döner. Aynı soru ve ayarlar için beş saniyelik ayrı bir bekleme uygulanır. Bu süreç içi bekleme listesi en çok 1.024 anahtar tutar.
+
+### TTL, EDNS ve gizlilik
+
+- Pozitif yanıtlar en çok 3.600 saniye, negatif yanıtlar en çok 300 saniye saklanır. Daha kısa kayıt süresi veya HTTP önbellek sınırı geçerlidir. `Age` düşülür. TTL 10 ve `Age: 4` için en çok altı saniye kalır. Sıfır süreli yanıt paylaşılmaz.
+- NXDOMAIN veya istenen türü içermeyen yanıt için Authority bölümünde SOA gerekir. SOA TTL ve MINIMUM değerlerinden küçüğü üst sınırdır. SOA taşımayan negatif yanıt saklanmaz. [RFC 8484 bölüm 5.1](https://www.rfc-editor.org/rfc/rfc8484.html#section-5.1) ve [RFC 2308 bölüm 5](https://www.rfc-editor.org/rfc/rfc2308.html#section-5) bu kuralları açıklar.
+- JSON ile ikili yanıtlar ayrı tutulur. İkili GET ve POST aynı sorunun önbelleğini paylaşabilir. Anahtarda sağlayıcı listesi, gizlilik tercihi, ad, tür, DO ve CD bulunur. İkili sorguda sınıf, EDNS ve başlık bayrakları da dikkate alınır. İstemci seçenekli sorgu ve OPT kaydı içeren ikili yanıt paylaşılmaz. [RFC 6891](https://www.rfc-editor.org/rfc/rfc6891.html#section-6.1)
+- `EXTENDED_ERRORS="true"` iken EDNS destekli sorgularda yerleşik veya içe aktarılan engel EDE 15, kişisel veya odak engeli EDE 17 alır. Özel kural metni eklenmez. Gerçek NXDOMAIN yanıtına yerel EDE eklenmez. [RFC 8914](https://www.rfc-editor.org/rfc/rfc8914.html#section-4.16)
+- Üst sağlayıcıdan çözülen veya önbellekten dönen yanıtlarda `X-Resolver`, `X-Resolver-Score`, `X-Cache`, `X-Cache-TTL` ve `X-Abuse-Flag` tanı başlıkları bulunur. Yerel engelde `X-Cache: BYPASS` kullanılır. Skor milisaniye ölçümü değildir.
+
+## Yönetim API’si
+
+`GET /admin/dashboard` giriş ekranını sunar. Panel kullanıcının anahtarını sayfa belleğinde tutar. `admin.ts` yönetim API çağrılarını `adminAuth.ts` ile doğrular. Örneklerdeki alan adları ve sürüm numaraları temsilidir.
+
+### İstek doğrulama
+
+`X-API-Key` başlığı kullanın veya HMAC-SHA256 ile imzalayın. Anahtarı URL’ye eklemeyin. HMAC için aşağıdaki alanları UTF-8 metinde iki nokta karakteriyle araya boşluk koymadan birleştirin.
+
+```text
+METHOD:pathname+search:timestamp:nonce:sha256(body)
 ```
 
-**Fonksiyon imzasi:**
-```typescript
-fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response>
-```
+- HTTP yöntemini büyük harfle yazın. `pathname+search` tam yolu ve varsa `?` işaretiyle başlayan sorgu dizisini, parametre sırasını koruyarak içerir.
+- `X-Timestamp` on basamaklı Unix saniyesidir. Saat farkı en çok beş dakika olabilir.
+- `X-Nonce` her istekte benzersiz, 16–64 karakterli `[A-Za-z0-9_-]` dizisidir. Tekrar denetimi çalışan Worker sürecine özgüdür.
+- Gönderilen gövdenin ham baytlarının SHA-256 özetini küçük harfli hex biçimine çevirin. Gövdesiz istekte boş bayt dizisini özetleyin.
+- Birleştirilen metni `ADMIN_KEY` ile HMAC-SHA256 kullanarak imzalayın. `X-Signature` 64 küçük harfli hex karakteridir. İmzadan sonra JSON gövdesini yeniden biçimlendirmeyin.
 
-**Route tablosu:**
+### Uç noktalar
 
-| Yol | Metod | Handler | Aciklama |
-|-----|-------|---------|----------|
-| `/` | GET | `generateLandingPage()` | Landing page (TR/EN) |
-| `/health` | GET | inline | Saglik kontrolu JSON |
-| `/apple-profile` | GET | `generateMobileConfig()` | .mobileconfig indirme |
-| `/admin/*` | ALL | `handleAdmin()` | Admin API (auth gerekli) |
-| `/dns-query` | GET | DNS handler | JSON veya wireformat sorgu |
-| `/dns-query` | POST | DNS handler | Binary DNS sorgu |
-| `OPTIONS` | ALL | inline | CORS preflight |
+| Yöntem ve yol | Girdi ve sonuç |
+| --- | --- |
+| `GET /admin/stats` | Liste boyutları, `queries.today`, `queries.weekly` ve varsa ölçülmüş gecikme |
+| `GET /admin/rules` | `revision`, `published`, `coordinated`, `canUndo`, profil, odak, sonraki geçiş ve kaynaklar |
+| `POST /admin/rules/explain` | `{"domain":"img.shop.example"}` için karar, kaynak, eşleşen üst alan, öncelik ve sürüm |
+| `GET /admin/blocklist?list=allow&limit=100` | `block`, `allow` veya `import` listesinden sayfa. Dönen `cursor` sonraki isteğe aktarılır. |
+| `POST /admin/rules/preview` | Kişisel ekleme veya kaldırmayı örnekler üzerinde hesaplar. Yazma yapmaz. |
+| `POST /admin/blocklist` | `list`, `domains` ve tercihen `revision` ile kişisel engel veya izin ekler. |
+| `DELETE /admin/blocklist` | Aynı gövdeyle belirtilen kişisel kuralları kaldırır. |
+| `POST /admin/blocklist/refresh` | Yalnızca isteğe bakan Worker sürecinin kural belleğini yeniler. |
+| `POST /admin/rules/compare` | Aday profil veya odak ayarını `samples` içinde verilen örneklerle karşılaştırır. |
+| `POST /admin/rules/config` | Güncel `revision` ile profil, özel liste veya odak ayarını kaydeder. |
+| `POST /admin/rules/import` | İki kaynağı önizler. `apply: true` ve geçerli sürümle içe aktarılan katmanı değiştirir. |
+| `POST /admin/rules/undo` | Güncel `revision` ile bir önceki durumu yeni sürüm olarak kaydeder. |
 
-**DNS sorgu akisi (GET JSON):**
-1. `isBlocked(name, kv)` — blocklist kontrolu
-2. `getCachedResponse(name, type)` — cache kontrolu
-3. `fetch(upstream)` — Cloudflare DNS'e ilet
-4. `ctx.waitUntil(cacheResponse(...))` — cache'e yaz (arka plan)
-5. `ctx.waitUntil(recordQuery(...))` — istatistik kaydet (arka plan)
+`config`, `import` ve `undo` için `RULE_STORE` ile `BLOCKLIST` gerekir. İçe aktarılan katman kişisel liste API’sinden değiştirilemez. Alan adlarında ASCII veya Punycode kullanın. Kişisel kural hedefin tüm alt alanlarını kapsar.
 
----
+Örnek önizleme gövdesi aşağıdadır. Onaydan sonra `POST /admin/blocklist` için yalnızca `revision`, `list` ve `domains` gönderin. 409 durumunda sürümü yeniden okuyup farkı hesaplayın.
 
-### blocker.ts — DNS Engelleme Motoru
-
-**Exportlar:**
-
-#### `isBlocked(domain, kv?): Promise<boolean>`
-- Domain'i normalize eder (lowercase, trailing dot kaldirma)
-- Subdomain hierarchy'si uzerinde iterasyon yapar
-- Ornek: `ads.track.example.com` icin sirasiyla kontrol eder:
-  - `ads.track.example.com`
-  - `track.example.com`
-  - `example.com`
-- Her seviyede once KV, sonra gomulu liste kontrol eder
-
-#### `buildBlockedJsonResponse(): Response`
-- DNS JSON formatinda NXDOMAIN (Status: 3) cevabi olusturur
-- `"Comment": "Blocked by UnfilteredHub"` iceririr
-
-#### `buildBlockedWireResponse(queryBuffer): Response`
-- DNS wireformat'ta NXDOMAIN cevabi olusturur
-- Query ID'yi korur (byte 0-1)
-- QR=1, RD=1, RA=1, RCODE=3 bayraklari set eder
-- ANCOUNT, NSCOUNT, ARCOUNT = 0
-
-#### `parseDomainFromWire(buffer): string | null`
-- DNS wireformat'tan domain adi parse eder
-- Header'i atlar (12 byte)
-- Label-length encoding cozumler: `[len][chars][len][chars]...[0]`
-- Compression pointer'lari handle eder
-- Hatali buffer'larda `null` doner
-
----
-
-### blocklist.ts — Gomulu Blocklist
-
-**Export:** `CORE_BLOCKLIST: Set<string>` (~300 domain)
-
-**Kategoriler:**
-- Google Ads / DoubleClick (15 domain)
-- Google Analytics / Tag Manager (6)
-- Facebook / Meta (7)
-- Amazon Ads (6)
-- Microsoft / Bing Telemetry (18)
-- Twitter / X (4)
-- TikTok (4)
-- Criteo, Taboola, Outbrain (13)
-- AppNexus / Xandr (4)
-- Yahoo / Adobe / DoubleVerify (11)
-- Tracking / Fingerprinting (16)
-- Hotjar / FullStory / Session Replay (6)
-- Mixpanel / Segment / Amplitude (7)
-- Diger reklam aglari (40+)
-- Popup / redirect aglari (10)
-- Turk reklam aglari (4)
-- Data broker'lar (8)
-- Mobil reklam SDK'lari (11)
-- Telemetri / crash reporting (10)
-- Sosyal widget tracking (10)
-- Video reklamlar (4)
-- E-posta tracking (3)
-- Kripto madencileri (7)
-- SmartTV / IoT telemetri (7)
-
----
-
-### cache.ts — DNS Onbellek Katmani
-
-**Mekanizma:** Cloudflare Workers Cache API (ucretsiz, KV degil)
-
-**Sabitler:**
-- `MIN_TTL`: 60 saniye
-- `MAX_TTL`: 3600 saniye (1 saat)
-- `DEFAULT_TTL`: 300 saniye (5 dakika)
-
-**Cache key formati:**
-```
-https://dns-cache.unfilteredhub.com/{domain}/{TYPE}
-```
-
-#### `getCachedResponse(domain, type): Promise<Response | null>`
-- `caches.default.match(key)` ile cache'ten okur
-- Varsa `X-Cache: HIT` header'i ekler
-- Cache API kullanilamazsa (lokal dev) sessizce `null` doner
-
-#### `cacheResponse(domain, type, response, body): Promise<void>`
-- `extractTTL()` ile DNS cevabindan TTL cikarir
-- `Cache-Control: s-maxage={ttl}` header'i ile cache'e yazar
-- `X-Cache: MISS` ve `X-Cache-TTL` header'lari ekler
-
-#### `extractTTL(body): number`
-- JSON DNS cevabindaki Answer, Authority, Additional section'larindan minimum TTL bulur
-- MIN_TTL ve MAX_TTL arasinda clamp eder
-
----
-
-### stats.ts — Istatistik Sayaclari
-
-**Tamponlama mekanizmasi:**
-- Her istek icin KV yazma yapmak free tier limitini asar
-- Her sorgu isolate bellegindeki sayaclara kesin olarak eklenir
-- Sayaclar en fazla 5 dakikada bir KV'ye toplu yazilir
-- Basarisiz KV yazmalari yeniden tamponlanir ve sonraki flush'ta tekrar denenir
-
-**KV key formati:**
-```
-stats:YYYY-MM-DD
-```
-
-**KV value (JSON):**
-```json
-{ "total": 1250, "blocked": 340, "cached": 580, "date": "2026-02-13" }
-```
-
-**Expiration:** 8 gun (otomatik temizlik)
-
-#### `recordQuery(kv, opts): Promise<void>`
-- `ctx.waitUntil()` ile cagirilir (non-blocking)
-- Bellekteki sayaclari gunceller
-- Flush araligi doldugunda mevcut stats'i okur, toplu sayaclari ekler ve geri yazar
-
-#### `getStats(kv, date?): Promise<DailyStats | null>`
-- Belirli bir gunun istatistiklerini doner
-
-#### `getWeeklyStats(kv, days): Promise<DailyStats[]>`
-- Son N gunun istatistiklerini doner
-
----
-
-### admin.ts — Admin API
-
-**Kimlik dogrulama:** `X-API-Key` header'i `env.ADMIN_KEY` ile eslesmelidir.
-
-#### `GET /admin/stats`
-Cevap yapisi:
 ```json
 {
-  "blocklist": { "coreSize": 298, "kvSize": 85432, "kvAvailable": true },
-  "queries": {
-    "today": { "total": 0, "blocked": 0, "cached": 0, "date": "..." },
-    "weekly": [...]
-  }
+  "revision": 4,
+  "action": "add",
+  "list": "allow",
+  "domains": ["img.shop.example"],
+  "samples": ["shop.example", "img.shop.example", "cdn.img.shop.example"]
 }
 ```
 
-#### `GET /admin/blocklist?cursor=xxx&limit=100`
-- KV'deki domainleri paginate eder
-- Maksimum limit: 1000
-- `cursor` ve `complete` alanlari ile pagination
+Örnek profil ve odak karşılaştırması pazartesiden cumaya 22.00’de başlayan ve ertesi gün 07.00’de biten aralıklar tanımlar. `days` için pazar 0, cumartesi 6’dır. `pausedUntil` Unix milisaniyesidir. `0` duraklamayı kaldırır. En çok 16 aralık ve aralık başına 100 alan kullanılabilir. Kaydetmek için `samples` yerine güncel `revision` gönderin.
 
-#### `POST /admin/blocklist`
-- Body: `{ "domains": ["..."] }`
-- Domainleri normalize eder (lowercase, trim, trailing dot)
-- Tek seferde maksimum 25 domain yazar
-
-#### `DELETE /admin/blocklist`
-- Body: `{ "domains": ["..."] }`
-- Belirtilen domainleri KV'den siler
-
----
-
-### landing.ts — Landing Page
-
-- `generateLandingPage(lang: 'tr' | 'en'): string` fonksiyonu
-- Inline CSS (harici bagimlillik yok)
-- Koyu tema, gradient arka plan, responsive
-- Intersection Observer ile scroll animasyonlari
-- Tab sistemi ile cihaz ayarlari (iOS, Android, Windows, Chrome, Firefox)
-- Apple profil indirme formu (`/apple-profile` endpoint'ine yonlendirir)
-
----
-
-### apple-profile.ts — Apple Profil Olusturucu
-
-- `generateMobileConfig(domain: string): string` fonksiyonu
-- Apple Configuration Profile XML (plist) formati
-- `com.apple.dnsSettings.managed` payload tipi
-- OnDemandRules: her zaman Connect
-- Deterministic UUID: domain'den hash ile uretilir (ayni domain = ayni UUID)
-- XML escape fonksiyonu ile guvenli output
-
----
-
-## DNS Protokolu Detaylari
-
-### Desteklenen Formatlar
-
-1. **JSON (application/dns-json)**: `GET /dns-query?name=x&type=A`
-2. **Wireformat GET (application/dns-message)**: `GET /dns-query?dns=base64url`
-3. **Wireformat POST (application/dns-message)**: `POST /dns-query` + binary body
-
-### Wireformat Yapisi (RFC 1035)
-
-```
-Header (12 byte):
-  +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-  |                    ID (16 bit)                    |
-  +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-  |QR|  Opcode |AA|TC|RD|RA|   Z    |    RCODE      |
-  +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-  |                  QDCOUNT (16 bit)                 |
-  |                  ANCOUNT (16 bit)                 |
-  |                  NSCOUNT (16 bit)                 |
-  |                  ARCOUNT (16 bit)                 |
-  +--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+--+
-
-Question Section (byte 12+):
-  [length][label][length][label]...[0][QTYPE][QCLASS]
+```json
+{
+  "profile": "custom",
+  "custom": {"core": true, "imported": true, "domains": ["ads.example"]},
+  "focus": {
+    "enabled": true,
+    "timeZone": "Europe/Istanbul",
+    "pausedUntil": 0,
+    "windows": [
+      {"days": [1, 2, 3, 4, 5], "start": "22:00", "end": "07:00", "domains": ["video.example"]}
+    ]
+  },
+  "samples": ["video.example", "ads.example"]
+}
 ```
 
-### NXDOMAIN Response
+## Kural yaşam döngüsü
 
-Engellenen domainler icin:
-- QR = 1 (response)
-- RD = 1 (recursion desired)
-- RA = 1 (recursion available)
-- RCODE = 3 (NXDOMAIN)
-- ANCOUNT = 0, NSCOUNT = 0, ARCOUNT = 0
+`policy.ts` izin → kişisel ve özel engel → etkin odak → içe aktarılan liste → yerleşik liste sırasını uygular. `balanced` temel iki listeyi kullanır. `strict` ek yerleşik kurallar uygular. `custom` profilinde bu listeler ayrı ayrı kapatılabilir. Kişisel izinler ve engeller her profilde korunur.
 
----
+`RuleStore` mevcut KV görüntüsünü ilk açılışta okur. Eski satır biçimindeki engeller kişisel sayılır. `@` ile başlayan satırlar izindir. SQLite son iki sürümü tutar. Kişisel değişiklikler aynı içe aktarım verisini paylaşabilir. Kaydın tamamlanmasıyla tüm cihazların yeni kurala geçmesi farklı zamanlardadır.
 
-## Blocklist Sistemi
+1. Yönetim ekranı son kaydı `revision` olarak görür.
+2. Alarm, `bl:snapshot:v1` anahtarına SHA-256 bütünlük özeti içeren tam görüntü yazar. Başarılı yazımla `published` ilerler.
+3. DNS tarafı derlenen görüntüyü Worker sürecinde yaklaşık beş dakika tutar. Yeni görüntü bozuk veya eski olduğunda varsa son geçerli kurallar kullanılmaya devam eder. Soğuk başlangıçta KV okunamazsa yerleşik varsayılanlar kullanılır.
+4. KV yayılımı, daha önceki cihaz önbellekleri ve arka planda yenileme ek gecikme yaratabilir. Kural kararı Worker’ın DNS önbelleğinden önce verilir.
 
-### Hybrid Mimari
+### Liste içe aktarma
 
-```
-DNS Sorgusu
-    |
-    v
-┌──────────────┐     ┌──────────────┐
-│  KV Extended  │────>│  Gomulu Core │
-│  List (80K+)  │     │  List (~300) │
-│  (opsiyonel)  │     │  (her zaman) │
-└──────────────┘     └──────────────┘
-    |                     |
-    v                     v
-  Engelle              Engelle
-    veya                veya
-  Sonraki             Gecir
-  seviye
+`scripts/import-blocklist.ts` iki yerel dosya okur. `src/listImport.ts` Hosts satırlarını ve basit `||domain^` kurallarını ayıklar. Yol, istisna, joker ve değiştirici içeren AdGuard kuralları tüm alanı kapsayan engele dönüştürülmez. Dosya içeriğinin SHA-256 özeti, son değişiklik zamanı, lisans, sayılar ve atlanan örnekler denetlenebilir.
+
+```sh
+npm run import -- --hosts hosts.txt --adguard filter.txt
+npm run import -- --hosts hosts.txt --adguard filter.txt --url https://dns.example
 ```
 
-### Subdomain Eslesmesi
+İlk çağrı çevrimdışı rapor üretir. İkincisi `ADMIN_KEY` ortam değişkeni ile belirtilen Worker’ın güncel sürümüne karşı önizleme yapar. Sadece size ait doğrulanmış HTTPS kök adresini kullanın. Araç yönlendirme takip etmez.
 
-`tracker.ads.example.com` sorgusu icin kontrol sirasi:
-1. `tracker.ads.example.com` — KV + core
-2. `ads.example.com` — KV + core
-3. `example.com` — KV + core
+Uygulama için aynı dosyalarla ve aynı seçeneklerle `--apply --revision N` ekleyin. `N` önizlemedeki sürüm olmalıdır. `--hosts-license` ve `--adguard-license` ile doğrulanmış lisans adlarını belirtin. Yeni alan sayısı öncekinin %75’inin altına düşüyorsa silinen örnekleri kontrol edin. Yalnızca beklenen daralmada `--confirm-shrink` ekleyin. Eksik veya boş kaynak kabul edilmez. Yayın çıktısında `queued` görülürse `published` değerini ayrıca izleyin.
 
-### Import Kaynaklari
+Dosya başına 64 MiB ve kaynak başına 500.000 alan sınırı vardır. Birleştirilmiş alan metninin bütçesi 1.900.000 bayttır. `--max-per-source` açıkça verilirse kaynaklar belirtilen sayıda alanla sınırlandırılabilir. Azaltılmış kapsamı yeniden önizleyin.
 
-- **Steven Black Unified Hosts**: ~80.000 domain (hosts formati)
-- **AdGuard DNS Filter**: ~50.000 domain (adblock formati)
-- Toplam: ~100.000+ benzersiz domain
+## İstatistiklerin tutarlılığı
 
----
+`stats.ts` günlük UTC sayaçlarını Worker belleğinde tutar. İlk istek aktarım saatini başlatır. Beş dakika geçtikten sonraki istek bekleyen paketleri gönderir. Gün değiştiğinde önceki kayıtlar ait oldukları UTC gününde kalır. Kayıt alanları `total`, `blocked`, `cached`, `abused`, `failed`, `date` ve `lastFlushAt` değerleridir.
 
-## Cache Mekanizmasi
+`StatsStore` etkinse SQLite paket kimliğini ve günlük sayımı tek işlemde yazar. Alındı yanıtı kaybolursa aynı paket kimliği yeniden gönderilir. Sonraki olaylar ayrı pakette kalır. KV kopyası `stats:YYYY-MM-DD` anahtarına yazılır. İlk alarm yaklaşık bir saniye sonraya, sonraki yazımlar gün başına en az beş dakika arayla planlanır. KV yazma hatasında sonraki alarm tekrar dener. Günlük KV kaydı sekiz günlük saklama süresine sahiptir.
 
-### Cache API vs KV
-
-| Ozellik | Cache API | KV |
-|---------|-----------|-----|
-| Maliyet | Ucretsiz | Ucretsiz (limitli) |
-| Okuma hizi | <1ms | ~10ms |
-| Yazma limiti | Yok | 1000/gun |
-| TTL kontrolu | Otomatik | Manuel |
-| Global dagilim | CDN POP'lari | Eventually consistent |
-
-Cache API, DNS onbellekleme icin ideal secimdir.
-
-### TTL Hiyerarsisi
-
-1. DNS cevabindaki minimum TTL okunur
-2. MIN_TTL (60s) altindaysa 60s'ye yuvarlanir
-3. MAX_TTL (3600s) ustundeyse 3600s'ye yuvarlanir
-4. TTL bulunamazsa DEFAULT_TTL (300s) kullanilir
-
----
-
-## Istatistik Sistemi
-
-### Tamponlama (Buffering) Algoritmasi
-
-```
-// Bellekte biriktir (kesin sayim, ornekleme yok)
-buffer.total++;
-if (blocked) buffer.blocked++;
-if (cached) buffer.cached++;
-
-// KV'ye en fazla 5 dakikada bir yaz (read-modify-write)
-if (Date.now() - lastFlush >= 5 dk) flushStats(kv);
-```
-
-**Neden tamponlama?**
-- KV free tier: 1000 yazma/gun
-- Sorgu basina yazma: tek bir telefon bile limiti saatler icinde tuketir
-- Tamponlama ile: isolate basina en fazla ~288 yazma/gun — sorgu hacminden bagimsiz
-- Sayimlar kesindir; flush'tan once olen isolate yalnizca kendi tamponunu kaybeder (hafif eksik sayim olabilir, fazla sayim asla)
-
-### Veri Saklama
-
-- KV key: `stats:2026-02-13`
-- Expiration: 8 gun (7 gunluk dashboard grafigi tam kalir)
-- `/admin/stats` son 7 gunu gosterir (eksik gunler icin sifir doner)
-
----
-
-## Guvenlik Modeli
-
-### DNS Trafigi
-- Istemci <-> Worker: HTTPS (TLS 1.3)
-- Worker <-> Cloudflare DNS: HTTPS
-- Uçtan uca sifreleme
-
-### Admin API
-- `X-API-Key` header ile basit ama etkili kimlik dogrulama
-- Key, `wrangler secret` ile saklanir (koda yazilmaz)
-- Key olmadan tum `/admin/*` endpoint'leri 401 doner
-
-### Veri Gizliligi
-- Hicbir DNS sorgusu loglanmaz
-- Istatistikler yalnizca toplam sayilardir (hangi domain sorgulandigi kaydedilmez)
-- Worker tamamen kullanicinin kendi Cloudflare hesabinda calisir
-
----
-
-## Performans Notlari
-
-### Ortalama Yanit Sureleri
-
-| Senaryo | Yaklasik Sure |
-|---------|---------------|
-| Engellenen domain | ~2-5ms |
-| Cache HIT | ~2-5ms |
-| Cache MISS (upstream) | ~50-200ms |
-| Landing page | ~2-5ms |
-| Admin stats | ~10-50ms (KV okuma) |
-
-### Optimizasyonlar
-
-1. **ctx.waitUntil()**: Cache yazma ve istatistik kaydi response'u beklemez
-2. **Set<string>**: O(1) lookup ile gomulu blocklist kontrolu
-3. **Cache API**: CDN POP seviyesinde cache, upstream'e gitmeden cevap
-4. **Minimal wireformat response**: Engellenen sorgular icin sorgunun kendisi kopyalanir ve bayraklar degistirilir
-
----
-
-## Hata Ayiklama
-
-### Yaygin Sorunlar
-
-**"Missing dns or name parameter" (400)**
-- `/dns-query` endpoint'ine `name` veya `dns` parametresi gonderilmeli
-
-**"Unauthorized" (401)**
-- Admin endpoint'leri icin `X-API-Key` header'i eksik veya yanlis
-- `npx wrangler secret put ADMIN_KEY` ile key tanimlayin
-
-**"KV not configured" (503)**
-- KV namespace olusturulup `wrangler.toml`'a eklenmemis
-- `npx wrangler kv namespace create BLOCKLIST` calistirin
-
-**Cache calismiyor (lokal dev)**
-- Workers Cache API lokal gelistirme ortaminda sinirlidir
-- Production'da otomatik calisir
-
-### Debug Headerlari
-
-| Header | Aciklama |
-|--------|----------|
-| `X-Cache: HIT` | Cevap cache'den geldi |
-| `X-Cache: MISS` | Cevap upstream'den geldi |
-| `X-Cache-TTL: 300` | Cache TTL suresi (saniye) |
-
----
-
-## Bilinen Sinirlamalar
-
-1. **DoT destegi yok**: Cloudflare Workers yalnizca HTTP/HTTPS destekler, TCP/TLS (port 853) desteklemez. Android Private DNS (DoT) dogrudan kullanilamaz.
-
-2. **EDNS Client Subnet yok**: Istemci IP'si upstream'e iletilmez. CDN optimizasyonu etkilenebilir.
-
-3. **KV eventual consistency**: KV yazmalari tum POP'lara aninda yansimaz (~60s gecikme). Admin API ile eklenen domainler aninda engellenmeyebilir.
-
-4. **Tampon kaybi**: Bir isolate 5 dakikalik flush'tan once kapanirsa yalnizca o isolate'in yazilmamis sayaclari kaybolabilir; fazla sayim olusmaz.
-
-5. **Worker CPU limiti (10ms free tier)**: Cok buyuk blocklist'ler CPU limitini zorlayabilir. Gomulu liste + KV hybrid yaklasim bu sorunu azaltir.
-
-6. **Rate limiting isolate basinadir**: Sayaclar KV maliyeti olusturmamak icin bellekte tutulur ve farkli isolate'lar arasinda paylasilmaz.
+Tek başına KV kullanıldığında eşzamanlı Worker süreçlerinin güncellemeleri çakışabilir. Her iki modelde de kısa ömürlü süreçler aktarılmamış sayımları kaybedebilir. Sayılar yaklaşık kabul edilmelidir. Sayaç paketlerinde alan adı, IP veya sorgu gövdesi bulunmaz. DNS önbelleği ve platform günlükleri ayrı konulardır. [Güvenlik kılavuzu](SECURITY.md)

@@ -1,174 +1,160 @@
-/**
- * UnfilteredHub — DNS Blocker Engine
- * Checks domains against the embedded core blocklist + an optional
- * KV-backed extended blocklist/allowlist snapshot.
- *
- * ── Snapshot model (why not one KV key per domain) ──────────
- * The previous design stored each blocked domain as its own KV key and
- * issued one kv.get PER LABEL LEVEL per DNS query (a.b.c.example.com =
- * 4 reads). At the free tier's 100k reads/day that dies quickly, and it
- * adds per-query latency.
- *
- * Now the entire extended list lives in ONE KV value ("snapshot"):
- *
- *   KV key:   bl:snapshot:v1
- *   Format:   plain text, one domain per line
- *             "example.com"    → blocked (subdomains too)
- *             "@good.com"      → allowlisted (overrides any block match)
- *             "# comment"      → ignored
- *
- * Each isolate loads the snapshot once and caches the parsed Sets in
- * memory for SNAPSHOT_TTL_MS (5 min) → at most ~1 KV read / 5 min / isolate,
- * ZERO KV reads on the hot path. Refresh happens in the background
- * (stale-while-revalidate) so DNS latency is never blocked by KV.
- *
- * Admin mutations write the snapshot back (1 read + 1 write per call)
- * and invalidate the local cache immediately; other isolates converge
- * within the TTL.
- */
-
+/** DNS hot path. Versioned snapshots retain v1 line syntax for older readers.
+ * Only the management path depends on the single writer in ruleStore.ts. */
+import { buildLocalWireResponse } from './dnsWire';
 import { CORE_BLOCKLIST } from './blocklist';
-import { parseDomainFromWire } from './dnsWire';
-
-// Re-export for existing consumers (index.ts historically imported it here)
-export { parseDomainFromWire };
-
-/* ── Constants ─────────────────────────────────────────── */
+import { compilePolicy, defaultState, type Decision, type RuleState } from './policy';
+import { personalDomains, RuleError, sha256 } from './listImport';
+export { parseDomainFromWire } from './dnsWire';
 
 export const SNAPSHOT_KEY = 'bl:snapshot:v1';
-const SNAPSHOT_TTL_MS = 5 * 60 * 1000; // 5 minutes
-
-/* ── Snapshot state (module-level, per isolate) ────────── */
-
+const SNAPSHOT_TTL_MS = 5 * 60_000;
+const HEADER = '# unfilteredhub-v2 ';
+const IMPORT_MARKER = '# imported';
 export interface BlocklistSnapshot {
   block: Set<string>;
   allow: Set<string>;
 }
 
-const EMPTY_SNAPSHOT: BlocklistSnapshot = { block: new Set(), allow: new Set() };
-
-let cached: BlocklistSnapshot | null = null;
-let cachedAt = 0;
-let inflight: Promise<BlocklistSnapshot> | null = null;
-
-/** Test/ops helper — drop the in-memory snapshot so the next query reloads. */
-export function invalidateBlocklistCache(): void {
-  cached = null;
-  cachedAt = 0;
-  inflight = null;
-}
-
-/* ── Snapshot parsing / serialization ──────────────────── */
-
 export function parseSnapshotText(text: string): BlocklistSnapshot {
-  const block = new Set<string>();
-  const allow = new Set<string>();
-
+  const block = new Set<string>(),
+    allow = new Set<string>();
   for (const rawLine of text.split('\n')) {
     const line = rawLine.trim().toLowerCase();
     if (!line || line.startsWith('#')) continue;
     if (line.startsWith('@')) {
       const d = line.slice(1).trim();
       if (d) allow.add(d);
-    } else {
-      block.add(line);
-    }
+    } else block.add(line);
   }
-
   return { block, allow };
 }
 
 export function serializeSnapshot(snapshot: BlocklistSnapshot): string {
-  const lines: string[] = [];
-  for (const d of [...snapshot.allow].sort()) lines.push(`@${d}`);
-  for (const d of [...snapshot.block].sort()) lines.push(d);
-  return lines.join('\n');
+  return [...[...snapshot.allow].sort().map((d) => '@' + d), ...[...snapshot.block].sort()].join('\n');
 }
 
-/* ── Snapshot loading (stale-while-revalidate) ─────────── */
+/** One atomic KV value: v1 readers ignore the digest, metadata and section comments. */
+export async function encodeRules(state: RuleState): Promise<string> {
+  const { manual, allow, imported, ...metadata } = state;
+  const body = [
+    '# ' + JSON.stringify(metadata),
+    serializeSnapshot({ block: new Set(manual), allow: new Set(allow) }),
+    IMPORT_MARKER,
+    imported.join('\n'),
+  ].join('\n');
+  return HEADER + (await sha256(body)) + '\n' + body;
+}
 
-async function fetchSnapshot(kv: KVNamespace): Promise<BlocklistSnapshot> {
+export async function decodeRules(value: string | null): Promise<RuleState> {
+  if (!value?.startsWith(HEADER)) {
+    if (value?.includes('\n' + IMPORT_MARKER + '\n')) throw new Error('Missing snapshot header');
+    const legacy = parseSnapshotText(value ?? '');
+    return { ...defaultState(), manual: [...legacy.block], allow: [...legacy.allow] };
+  }
+  const boundary = value.indexOf('\n');
+  const body = value.slice(boundary + 1);
+  if (boundary < 0 || (await sha256(body)) !== value.slice(HEADER.length, boundary))
+    throw new Error('Invalid snapshot digest');
+  const metaEnd = body.indexOf('\n');
+  const marker = '\n' + IMPORT_MARKER + '\n';
+  const i = body.indexOf(marker);
+  if (!body.startsWith('# ') || metaEnd < 0 || i < metaEnd) throw new Error('Invalid snapshot sections');
+  const meta = JSON.parse(body.slice(2, metaEnd));
+  if (!Number.isSafeInteger(meta?.revision) || meta.revision < 1)
+    throw new Error('Invalid snapshot version');
+  const { block, allow } = parseSnapshotText(body.slice(metaEnd + 1, i));
+  const imported = body.slice(i + marker.length);
+  return {
+    ...meta,
+    manual: [...block],
+    allow: [...allow],
+    imported: imported ? imported.split('\n') : [],
+  };
+}
+
+function compile(state: RuleState) {
+  return {
+    revision: state.revision,
+    decide: compilePolicy(state),
+    block: new Set([...state.manual, ...state.imported]),
+    allow: new Set(state.allow),
+  };
+}
+type Compiled = ReturnType<typeof compile>;
+const EMPTY = compile(defaultState());
+interface Entry {
+  current?: Compiled;
+  expires: number;
+  inflight?: Promise<Compiled>;
+}
+let entries = new WeakMap<KVNamespace, Entry>();
+
+export function invalidateBlocklistCache(): void {
+  entries = new WeakMap();
+}
+
+async function load(kv: KVNamespace, entry: Entry): Promise<Compiled> {
   try {
-    const text = await kv.get(SNAPSHOT_KEY);
-    const snap = text ? parseSnapshotText(text) : { block: new Set<string>(), allow: new Set<string>() };
-    cached = snap;
-    cachedAt = Date.now();
-    return snap;
+    const value = await kv.get(SNAPSHOT_KEY);
+    const state = await decodeRules(value);
+    // Do not regress to a stale KV replica, an empty record or corrupt contents.
+    if ((entry.current?.revision ?? 0) > state.revision || (entry.current && !value)) {
+      entry.expires = Date.now() + 30_000;
+      return entry.current!;
+    }
+    entry.current = compile(state);
+    entry.expires = Date.now() + SNAPSHOT_TTL_MS;
   } catch {
-    // KV unavailable → keep whatever we had (or empty); retry after TTL
-    cachedAt = Date.now();
-    return cached ?? EMPTY_SNAPSHOT;
+    entry.expires = Date.now() + 30_000;
   } finally {
-    inflight = null;
+    entry.inflight = undefined;
   }
+  return entry.current ?? EMPTY;
 }
 
-/**
- * Get the current snapshot without blocking the hot path:
- *   - cache fresh   → return it (0 KV ops)
- *   - cache stale   → return stale data, refresh in background
- *   - first load    → await one KV read (per isolate lifetime)
- */
-export function getSnapshot(
-  kv: KVNamespace | undefined,
-): BlocklistSnapshot | Promise<BlocklistSnapshot> {
-  if (!kv) return cached ?? EMPTY_SNAPSHOT;
-
-  const fresh = cached && Date.now() - cachedAt <= SNAPSHOT_TTL_MS;
-  if (cached && fresh) return cached;
-
-  if (cached) {
-    // Stale: serve old data now, revalidate in background
-    if (!inflight) inflight = fetchSnapshot(kv);
-    return cached;
+function current(kv?: KVNamespace, ctx?: ExecutionContext): Compiled | Promise<Compiled> {
+  if (!kv) return EMPTY;
+  let entry = entries.get(kv);
+  if (!entry) {
+    entry = { expires: 0 };
+    entries.set(kv, entry);
   }
-
-  // Cold start: must await the first load
-  if (!inflight) inflight = fetchSnapshot(kv);
-  return inflight;
+  if (entry.expires > Date.now()) return entry.current ?? EMPTY;
+  if (!entry.inflight) {
+    entry.inflight = load(kv, entry);
+    if (entry.current) ctx?.waitUntil(entry.inflight);
+  }
+  return entry.current ?? entry.inflight;
+}
+export function getSnapshot(kv?: KVNamespace): BlocklistSnapshot | Promise<BlocklistSnapshot> {
+  return current(kv);
 }
 
-/** Counts for admin/stats/transparency (may trigger one KV read on cold start). */
-export async function getBlocklistCounts(
-  kv: KVNamespace | undefined,
-): Promise<{ core: number; kvBlock: number; kvAllow: number }> {
-  const snap = await getSnapshot(kv);
+/** An explicit refresh may fail. Never discard a working version first. */
+export async function refreshSnapshot(kv: KVNamespace) {
+  const value = await kv.get(SNAPSHOT_KEY);
+  const next = compile(await decodeRules(value));
+  const active = entries.get(kv)?.current;
+  if (active && (active.revision > next.revision || (!value && active.block.size + active.allow.size))) {
+    throw new RuleError('Stale snapshot. Retry after KV propagation.', 409);
+  }
+  entries.set(kv, { current: next, expires: Date.now() + SNAPSHOT_TTL_MS });
+  return next;
+}
+export async function getBlocklistCounts(kv?: KVNamespace) {
+  const snap = await current(kv);
   return { core: CORE_BLOCKLIST.size, kvBlock: snap.block.size, kvAllow: snap.allow.size };
 }
-
-/* ── Domain matching ───────────────────────────────────── */
-
-function matchesSuffix(normalized: string, set: Set<string>): boolean {
-  const parts = normalized.split('.');
-  // Check each level: a.b.example.com → a.b.example.com, b.example.com, example.com
-  for (let i = 0; i < Math.max(1, parts.length - 1); i++) {
-    if (set.has(parts.slice(i).join('.'))) return true;
-  }
-  return false;
-}
-
-/**
- * Check if a domain (or any of its parent domains) is blocked.
- * Allowlist entries override block matches at any level.
- * Pure in-memory after the snapshot is loaded — no per-query KV reads.
- */
-export async function isBlocked(
+export async function explainDomain(
   domain: string,
   kv?: KVNamespace,
-): Promise<boolean> {
-  const normalized = domain.toLowerCase().replace(/\.$/, '');
-  if (!normalized) return false;
-
-  const snap = await getSnapshot(kv);
-
-  // Allowlist wins — never block explicitly allowed domains
-  if (matchesSuffix(normalized, snap.allow)) return false;
-
-  if (matchesSuffix(normalized, snap.block)) return true;
-  return matchesSuffix(normalized, CORE_BLOCKLIST);
+  ctx?: ExecutionContext,
+): Promise<Decision> {
+  return (await current(kv, ctx)).decide(domain);
 }
-
-/* ── Snapshot mutation (admin API) ─────────────────────── */
+export async function isBlocked(domain: string, kv?: KVNamespace): Promise<boolean> {
+  return (await explainDomain(domain, kv)).blocked;
+}
 
 export interface SnapshotMutation {
   addBlock?: string[];
@@ -177,46 +163,32 @@ export interface SnapshotMutation {
   removeAllow?: string[];
 }
 
-function normalizeDomains(domains: string[]): string[] {
-  return domains
-    .map((d) => d.toLowerCase().trim().replace(/\.$/, ''))
-    .filter((d) => d.length > 0 && d.includes('.'));
+export function editRules(state: RuleState, mutation: SnapshotMutation) {
+  const block = new Set(state.manual),
+    allow = new Set(state.allow);
+  let changed = 0;
+  for (const [set, additions, removals] of [
+    [block, mutation.addBlock, mutation.removeBlock],
+    [allow, mutation.addAllow, mutation.removeAllow],
+  ] as const) {
+    for (const d of personalDomains(additions ?? [], 10000, 0))
+      if (!set.has(d)) {
+        set.add(d);
+        changed++;
+      }
+    for (const d of personalDomains(removals ?? [], 10000, 0)) if (set.delete(d)) changed++;
+  }
+  return { state: { ...state, manual: [...block], allow: [...allow] }, changed };
 }
 
-/**
- * Apply a mutation to the KV snapshot (read-modify-write) and refresh
- * the local in-memory cache. Costs exactly 1 KV read + 1 KV write.
- * Returns the new counts.
- */
-export async function mutateSnapshot(
-  kv: KVNamespace,
-  mutation: SnapshotMutation,
-): Promise<{ block: number; allow: number; changed: number }> {
-  const text = (await kv.get(SNAPSHOT_KEY)) ?? '';
-  const snap = parseSnapshotText(text);
-  let changed = 0;
-
-  for (const d of normalizeDomains(mutation.addBlock ?? [])) {
-    if (!snap.block.has(d)) { snap.block.add(d); changed++; }
-  }
-  for (const d of normalizeDomains(mutation.removeBlock ?? [])) {
-    if (snap.block.delete(d)) changed++;
-  }
-  for (const d of normalizeDomains(mutation.addAllow ?? [])) {
-    if (!snap.allow.has(d)) { snap.allow.add(d); changed++; }
-  }
-  for (const d of normalizeDomains(mutation.removeAllow ?? [])) {
-    if (snap.allow.delete(d)) changed++;
-  }
-
-  if (changed > 0) {
-    await kv.put(SNAPSHOT_KEY, serializeSnapshot(snap));
-  }
-
-  // This isolate sees the change immediately; others converge within TTL
-  cached = snap;
-  cachedAt = Date.now();
-
+// Compatibility for pre-coordinator installations only. Never flatten a managed snapshot.
+export async function mutateSnapshot(kv: KVNamespace, mutation: SnapshotMutation) {
+  const prior = await decodeRules(await kv.get(SNAPSHOT_KEY));
+  if (prior.revision) throw new RuleError('Reattach RULE_STORE before editing a versioned list', 409);
+  const { state, changed } = editRules(prior, mutation);
+  const snap = compile(state);
+  if (changed) await kv.put(SNAPSHOT_KEY, serializeSnapshot(snap));
+  entries.set(kv, { current: snap, expires: Date.now() + SNAPSHOT_TTL_MS });
   return { block: snap.block.size, allow: snap.allow.size, changed };
 }
 
@@ -248,42 +220,6 @@ export function buildBlockedJsonResponse(): Response {
   );
 }
 
-/**
- * Build a blocked DNS response in wireformat (application/dns-message).
- * Creates a minimal NXDOMAIN response matching the query ID.
- */
-export function buildBlockedWireResponse(queryBuffer: ArrayBuffer): Response {
-  const query = new Uint8Array(queryBuffer);
-
-  // Minimum valid DNS message is 12 bytes (header only)
-  if (query.length < 12) {
-    return new Response('Invalid DNS query', { status: 400 });
-  }
-
-  // Build response header:
-  // - Copy query ID (bytes 0-1)
-  // - Set QR=1, OPCODE=0, AA=0, TC=0, RD=1, RA=1, RCODE=3 (NXDOMAIN)
-  const response = new Uint8Array(query.length);
-  response.set(query); // Copy the entire query
-
-  // Byte 2: QR=1 (bit 7), RD=1 (bit 0) → 0x81
-  response[2] = 0x81;
-  // Byte 3: RA=1 (bit 7), RCODE=3 (bits 0-3) → 0x83
-  response[3] = 0x83;
-  // ANCOUNT = 0
-  response[6] = 0;
-  response[7] = 0;
-  // NSCOUNT = 0
-  response[8] = 0;
-  response[9] = 0;
-  // ARCOUNT = 0
-  response[10] = 0;
-  response[11] = 0;
-
-  return new Response(response, {
-    headers: {
-      'Content-Type': 'application/dns-message',
-      'Access-Control-Allow-Origin': '*',
-    },
-  });
+export function buildBlockedWireResponse(queryBuffer: ArrayBuffer, ede?: 15 | 17): Response {
+  return buildLocalWireResponse(queryBuffer, 3, ede);
 }

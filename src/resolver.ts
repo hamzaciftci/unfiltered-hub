@@ -1,3 +1,6 @@
+import { inspectJsonAnswer, type JsonInfo, type JsonQuery } from './dnsJson';
+import { encodeDnsParam, inspectWireAnswer, MAX_DNS_BYTES, type WireQuery, type WireAnswer } from './dnsWire';
+
 /**
  * UnfilteredHub — Adaptive Multi-Upstream DNS Resolver
  *
@@ -19,6 +22,7 @@
 export interface DnsUpstream {
   name: string;
   url: string;
+  jsonUrl?: string;
   /** Static priority: lower = preferred. Used as tiebreaker. */
   priority: number;
 }
@@ -34,7 +38,9 @@ interface ResolverStats {
   windowStart: number;
 }
 
-interface ResolveResult {
+export interface ResolveResult<T> {
+  info: T;
+  age: number;
   response: Response;
   resolver: string;
   /** Formatted score header value */
@@ -45,14 +51,13 @@ interface ResolveResult {
 
 /** Built-in upstream DNS providers */
 export const UPSTREAMS: DnsUpstream[] = [
-  { name: 'Cloudflare', url: 'https://cloudflare-dns.com/dns-query', priority: 1 },
-  { name: 'Google', url: 'https://dns.google/dns-query', priority: 2 },
+  { name: 'Cloudflare', url: 'https://cloudflare-dns.com/dns-query', jsonUrl: 'https://cloudflare-dns.com/dns-query', priority: 1 },
+  { name: 'Google', url: 'https://dns.google/dns-query', jsonUrl: 'https://dns.google/resolve', priority: 2 },
   { name: 'Quad9', url: 'https://dns.quad9.net/dns-query', priority: 3 },
 ];
 
 const UPSTREAM_TIMEOUT = 3000;
 const EMA_ALPHA = 0.3;          // Weight for new latency samples
-const FAILURE_PENALTY_MS = 500; // Latency penalty added on failure
 const STATS_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
 const DEFAULT_LATENCY = 50;     // Initial assumed latency
 
@@ -63,6 +68,7 @@ const statsMap = new Map<string, ResolverStats>();
 /** Test helper — clear adaptive scoring state. */
 export function resetResolverStats(): void {
   statsMap.clear();
+  failures.clear();
 }
 
 function getStats(name: string): ResolverStats {
@@ -90,15 +96,14 @@ function recordSuccess(name: string, latencyMs: number): void {
   s.successCount++;
   s.lastSuccessTime = Date.now();
   // Exponential moving average
-  s.avgLatency = s.avgLatency * (1 - EMA_ALPHA) + latencyMs * EMA_ALPHA;
+  s.avgLatency = s.successCount === 1 ? latencyMs : s.avgLatency * (1 - EMA_ALPHA) + latencyMs * EMA_ALPHA;
 }
 
 function recordFailure(name: string): void {
   const s = getStats(name);
   s.failureCount++;
   s.lastFailureTime = Date.now();
-  // Penalty: inflate avg latency as if a very slow response
-  s.avgLatency = s.avgLatency * (1 - EMA_ALPHA) + (s.avgLatency + FAILURE_PENALTY_MS) * EMA_ALPHA;
+  // Failures affect the failure ratio, never the measured latency.
 }
 
 /**
@@ -125,14 +130,11 @@ function ranked(upstreams: DnsUpstream[]): DnsUpstream[] {
 
 /**
  * Return the average latency (EMA) of the best-scoring resolver in ms.
- * Used by the impact widget. Returns DEFAULT_LATENCY if no data yet.
+ * Used by the impact widget. No synthetic readings.
  */
-export function getBestLatency(upstreams: DnsUpstream[]): number {
-  const sorted = ranked(upstreams);
-  const best = sorted[0];
-  if (!best) return DEFAULT_LATENCY;
-  const s = getStats(best.name);
-  return Math.round(s.avgLatency);
+export function getBestLatency(upstreams: DnsUpstream[]): number | null {
+  const best = ranked(upstreams).find(u => getStats(u.name).successCount > 0);
+  return best ? Math.round(getStats(best.name).avgLatency) : null;
 }
 
 /**
@@ -145,169 +147,136 @@ export function getScoreHeader(upstreams: DnsUpstream[]): string {
     .join(',');
 }
 
-/* ── Core fetch with timing ────────────────────────────── */
 
-async function timedFetch(
-  input: RequestInfo,
-  init: RequestInit,
-): Promise<{ response: Response; latencyMs: number }> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT);
-  const start = Date.now();
+const TIME_BUDGET = 5000;
+const RETRY_DELAY = 5000;
+// Only failures, bounded per isolate. No client identifiers or packet contents.
+const failures = new Map<string, number>();
 
-  try {
-    const response = await fetch(input, { ...init, signal: controller.signal });
-    clearTimeout(timer);
-    return { response, latencyMs: Date.now() - start };
-  } catch (err) {
-    clearTimeout(timer);
-    throw err;
+/** Limit both declared and streamed sizes so a missing Content-Length is safe. */
+export async function readBounded(message: Request | Response, limit: number): Promise<ArrayBuffer> {
+  if (!message.body || Number(message.headers.get('Content-Length')) > limit) throw Error('Invalid size');
+  const reader = message.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      void reader.cancel().catch(() => {});
+      throw Error('Invalid size');
+    }
+    chunks.push(value);
   }
+  const out = new Uint8Array(size);
+  let off = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, off);
+    off += chunk.length;
+  }
+  return out.buffer;
 }
 
-/* ── Public resolve functions ──────────────────────────── */
-
-/**
- * Resolve a DNS JSON query with adaptive failover.
- */
-export async function resolveJson(
-  name: string,
-  type: string,
-  upstreams: DnsUpstream[] = UPSTREAMS,
-  dnssecOk: boolean = false,
-): Promise<{ body: string; response: Response; resolver: string; scoreHeader: string }> {
-  const sorted = ranked(upstreams);
-
-  for (const upstream of sorted) {
+async function tryProviders<T>(
+  upstreams: DnsUpstream[], key: string,
+  attempt: (u: DnsUpstream, signal: AbortSignal) => Promise<{ response: Response; info: T | null }>,
+): Promise<ResolveResult<T>> {
+  const deadline = Date.now() + TIME_BUDGET;
+  for (const [k, until] of failures) {
+    if (until > Date.now()) break;
+    failures.delete(k);
+  }
+  const error = () => new Error('All upstream DNS resolvers failed');
+  if (failures.has(key)) throw error();
+  for (const upstream of ranked(upstreams)) {
+    const start = Date.now();
+    const budget = Math.min(UPSTREAM_TIMEOUT, deadline - start);
+    if (budget <= 0) break;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(error());
+      }, budget);
+    });
     try {
-      const url = new URL(upstream.url);
-      url.searchParams.set('name', name);
-      url.searchParams.set('type', type);
-      if (dnssecOk) url.searchParams.set('do', '1');
-
-      const { response: res, latencyMs } = await timedFetch(url.toString(), {
-        headers: { 'Accept': 'application/dns-json' },
-      });
-
-      if (res.ok) {
-        const body = await res.text();
-        recordSuccess(upstream.name, latencyMs);
-        return {
-          body,
-          response: res,
-          resolver: upstream.name,
-          scoreHeader: getScoreHeader(upstreams),
-        };
-      }
-
-      // Non-ok HTTP status counts as failure
-      recordFailure(upstream.name);
+      // A fetch can return headers and then stall. Include body read and validation.
+      const { response, info } = await Promise.race([attempt(upstream, controller.signal), timeout]);
+      if (!info || Date.now() > deadline) throw error();
+      const age = Number(response.headers.get('Age'));
+      if (!Number.isSafeInteger(age) || age < 0) throw error();
+      recordSuccess(upstream.name, Date.now() - start);
+      return { response, info, age, resolver: upstream.name, scoreHeader: getScoreHeader(upstreams) };
     } catch {
+      controller.abort();
       recordFailure(upstream.name);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
     }
   }
-
-  throw new Error('All upstream DNS resolvers failed');
+  if (failures.size >= 1024) failures.delete(failures.keys().next().value!);
+  failures.set(key, Date.now() + RETRY_DELAY);
+  throw error();
 }
 
-/**
- * Resolve a wireformat DNS query (GET with base64url) with adaptive failover.
- */
-export async function resolveWireGet(
-  dnsParam: string,
-  upstreams: DnsUpstream[] = UPSTREAMS,
-): Promise<ResolveResult> {
-  const sorted = ranked(upstreams);
-
-  for (const upstream of sorted) {
-    try {
-      const { response: res, latencyMs } = await timedFetch(
-        `${upstream.url}?dns=${dnsParam}`,
-        { headers: { 'Accept': 'application/dns-message' } },
-      );
-
-      if (res.ok) {
-        recordSuccess(upstream.name, latencyMs);
-        return {
-          response: res,
-          resolver: upstream.name,
-          scoreHeader: getScoreHeader(upstreams),
-        };
-      }
-
-      recordFailure(upstream.name);
-    } catch {
-      recordFailure(upstream.name);
-    }
-  }
-
-  throw new Error('All upstream DNS resolvers failed');
+function checkType(response: Response, types: string[]) {
+  const mime = response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+  if (response.status !== 200 || !mime || !types.includes(mime)) throw Error('Invalid DNS response');
 }
 
-/**
- * Resolve a wireformat DNS query (POST with binary body) with adaptive failover.
- */
-export async function resolveWirePost(
-  body: ArrayBuffer,
-  upstreams: DnsUpstream[] = UPSTREAMS,
-): Promise<ResolveResult> {
-  const sorted = ranked(upstreams);
-
-  for (const upstream of sorted) {
-    try {
-      const { response: res, latencyMs } = await timedFetch(upstream.url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/dns-message',
-          'Accept': 'application/dns-message',
-        },
-        body,
-      });
-
-      if (res.ok) {
-        recordSuccess(upstream.name, latencyMs);
-        return {
-          response: res,
-          resolver: upstream.name,
-          scoreHeader: getScoreHeader(upstreams),
-        };
-      }
-
-      recordFailure(upstream.name);
-    } catch {
-      recordFailure(upstream.name);
-    }
-  }
-
-  throw new Error('All upstream DNS resolvers failed');
+export function resolveJson(
+  name: string, type: string, upstreams = UPSTREAMS, dnssecOk = false, cdFlag = false,
+  privacy = true, key?: string,
+): Promise<ResolveResult<JsonInfo>> {
+  const query: JsonQuery = { name, type, dnssecOk, cdFlag };
+  const candidates = upstreams.filter(u => !!u.jsonUrl);
+  return tryProviders(candidates, key ?? JSON.stringify([query, candidates, privacy]), async (u, signal) => {
+    const url = new URL(u.jsonUrl!);
+    url.searchParams.set('name', name);
+    url.searchParams.set('type', type);
+    if (dnssecOk) url.searchParams.set('do', '1');
+    if (cdFlag) url.searchParams.set('cd', '1');
+    if (privacy && u.name === 'Google') url.searchParams.set('edns_client_subnet', '0.0.0.0/0');
+    const response = await fetch(url.toString(), {
+      headers: { Accept: 'application/dns-json' }, redirect: 'manual', signal,
+    });
+    checkType(response, ['application/dns-json', 'application/json']);
+    const body = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(await readBounded(response, 1024 * 1024));
+    return { response, info: inspectJsonAnswer(body, query) };
+  });
 }
 
-/**
- * Parse the UPSTREAM env var to determine resolver order.
- * Accepts: "cloudflare", "google", "quad9" or comma-separated "google,cloudflare"
- * Returns reordered upstreams based on user preference.
- */
-export function getUpstreams(envUpstream?: string): DnsUpstream[] {
-  if (!envUpstream) return UPSTREAMS;
+export interface WireResult {
+  bytes: ArrayBuffer;
+  metadata: WireAnswer;
+}
 
-  const names = envUpstream.toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
-  if (names.length === 0) return UPSTREAMS;
+export function resolveWire(query: WireQuery, post: boolean, upstreams: DnsUpstream[], key: string) {
+  return tryProviders<WireResult>(upstreams, key, async (u, signal) => {
+    const url = post ? u.url : u.url + '?dns=' + encodeDnsParam(query.buffer);
+    const headers = new Headers({ Accept: 'application/dns-message' });
+    if (post) headers.set('Content-Type', 'application/dns-message');
+    const response = await fetch(url, {
+      method: post ? 'POST' : 'GET', body: post ? query.buffer.slice(0) : undefined, headers, signal, redirect: 'manual',
+    });
+    checkType(response, ['application/dns-message']);
+    const bytes = await readBounded(response, MAX_DNS_BYTES);
+    const metadata = inspectWireAnswer(bytes, query);
+    return { response, info: metadata ? { bytes, metadata } : null };
+  });
+}
 
-  const result: DnsUpstream[] = [];
-  let priority = 1;
-
+/** Preference by default. Strict mode deliberately fails closed on an empty list. */
+export function getUpstreams(envUpstream?: string, strict = false): DnsUpstream[] {
+  if (!envUpstream && !strict) return UPSTREAMS;
+  const names = new Set((envUpstream ?? '').toLowerCase().split(',').map(s => s.trim()));
+  if (!strict) for (const u of UPSTREAMS) names.add(u.name.toLowerCase());
+  const selected: DnsUpstream[] = [];
   for (const name of names) {
     const found = UPSTREAMS.find(u => u.name.toLowerCase() === name);
-    if (found) {
-      result.push({ ...found, priority: priority++ });
-    }
+    if (found) selected.push({ ...found, priority: selected.length + 1 });
   }
-
-  for (const upstream of UPSTREAMS) {
-    if (!result.find(r => r.name === upstream.name)) {
-      result.push({ ...upstream, priority: priority++ });
-    }
-  }
-
-  return result;
+  return selected;
 }

@@ -238,6 +238,7 @@ export function makeJsonUpstreamFetch(payload?: object) {
     const u = new URL(url);
     const body = payload ?? {
       Status: 0,
+      Question: [{ name: u.searchParams.get('name'), type: 1 }],
       Answer: [{ name: u.searchParams.get('name'), type: 1, TTL: 300, data: '1.2.3.4' }],
     };
     return new Response(JSON.stringify(body), {

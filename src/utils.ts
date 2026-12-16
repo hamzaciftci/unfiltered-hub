@@ -47,35 +47,3 @@ export function detectLang(
   if (accept.startsWith('tr')) return 'tr';
   return defaultLang;
 }
-
-/* ── DNS response header builder ───────────────────────── */
-
-export function dnsJsonHeaders(
-  resolver: string,
-  scoreHeader: string,
-  abuseFlag: string,
-  cached: boolean = false,
-): HeadersInit {
-  return {
-    'Content-Type': 'application/dns-json',
-    'Access-Control-Allow-Origin': '*',
-    'X-Cache': cached ? 'HIT' : 'MISS',
-    'X-Resolver': resolver,
-    'X-Resolver-Score': scoreHeader,
-    'X-Abuse-Flag': abuseFlag,
-  };
-}
-
-export function dnsWireHeaders(
-  resolver: string,
-  scoreHeader: string,
-  abuseFlag: string,
-): HeadersInit {
-  return {
-    'Content-Type': 'application/dns-message',
-    'Access-Control-Allow-Origin': '*',
-    'X-Resolver': resolver,
-    'X-Resolver-Score': scoreHeader,
-    'X-Abuse-Flag': abuseFlag,
-  };
-}

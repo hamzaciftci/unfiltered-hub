@@ -1,180 +1,48 @@
-# UnfilteredHub — Production Readiness Checklist
+# Unfiltered Hub v3 release checklist
 
-## 1. Worker Request Limits
+Record the candidate SHA, the operating account, target Worker, current deployment ID, test results and rollback version privately. Keep credentials, incoming requests, IP addresses, rule contents and customer data out of release notes.
 
-| Metric | Value | Limit (Free) | Status |
-|--------|-------|-------------|--------|
-| Subrequests per DNS query | 3–5 max | 50 | OK |
-| Upstream timeout per resolver | 3 000 ms | 30 000 ms CPU wall | OK |
-| Worst-case total latency | ~9 000 ms (3×3s) | 30 000 ms wall | OK |
-| Bundle size | 163.52 KiB (41.49 gzip) | 10 MB | OK |
-| KV reads per query | 0 (snapshot in memory; 1 read / 5 min / isolate) | 100 000/day free | OK |
-| KV writes per query | 0 (abuse in-memory; stats buffered) | 1 000/day free | OK |
+## 1. Run the release checks
 
-- [x] **KV free-tier budget**: Abuse protection performs ZERO KV ops (in-memory buckets). Stats flush at most once per 5 min per isolate (~288 writes/day worst case). Blocklist = 1 snapshot read / 5 min / isolate. Verified by tests: 1000 queries → 0 KV writes.
-- [ ] **Subrequest breakdown**: Cache HIT (JSON or wireformat) = 0 upstream fetch. Cache MISS = 1–3 upstream fetches. Peak subrequest count ~4 — well within the 50 limit.
-- [ ] **CPU time**: All synchronous ops are sub-millisecond (Set.has, DGA entropy, wire parsing). No large loops or blocking computation.
+1. Use an up-to-date Node 22 (22.19 or later) and Node 24. Install from the lockfile with `npm ci --ignore-scripts`. Run `npm run check` and `npm audit --audit-level=high` on each.
+2. Install the Chromium test runtime with `npx playwright install chromium`. Run `npm run test:browser` against the build from step 1. The browser test intercepts network requests and runs the built Worker locally.
+3. Review Turkish and English at 360 and 1440 px. Check keyboard navigation, zoom, long domains, the disabled and configured admin states, session expiry, failed DNS diagnostics, undo and profile comparison. Never enter a production key in automated tests.
+4. Compare profiles, QR and downloaded configuration for one test origin. Verify native installation and removal on a disposable device before claiming device compatibility. Opening the web page cannot prove device-wide DNS routing.
+5. Compare at least three runs of the same request mix against the base build. Separate first request, blocked name, cache hit and upstream miss. Investigate a p95 increase above 10% before release. A local round trip includes the test runner. Measure Worker CPU against the actual traffic and list size in staging.
+6. Check CI on the exact head SHA before merging. Retest every fix. A Wrangler dry run only produces a bundle.
 
-## 2. KV Failure Behavior
+## 2. Choose deployment mode
 
-| Component | KV Purpose | Failure Mode | Impact |
-|-----------|-----------|--------------|--------|
-| `blocker.ts` | Extended blocklist snapshot | **FAIL-OPEN** (stale/core list) | Last loaded snapshot stays active; core list always works |
-| `abuse.ts` | — (no KV; fully in-memory) | **N/A** | Rate limiting unaffected by KV outages |
-| `stats.ts` | Daily counter flush | **FAIL-OPEN** (re-buffered) | Counts stay in memory and flush later; zero impact on DNS |
-| `rateLimiter.ts` | Admin brute-force protection | **FAIL-OPEN** | No admin rate limiting |
-| `admin.ts` | Blocklist CRUD operations | **FAIL-CLOSED (503)** | Admin API returns 503, DNS unaffected |
-| `cache.ts` | DNS response cache | **N/A** (uses Cache API, not KV) | Falls back to upstream |
+| Mode | Bindings and secrets | Behavior |
+| --- | --- | --- |
+| Basic | None | Built-in filters, DoH and public guides. No admin access or persistent counters. |
+| Legacy KV | BLOCKLIST and ADMIN_KEY | Single-editor manual rules and approximate statistics. Concurrent KV writes can lose changes. |
+| Coordinated | BLOCKLIST, ADMIN_KEY, RULE_STORE and STATS_STORE | SQLite-backed Durable Objects coordinate rule history, profiles, focus windows, imports and deduplicated statistics. |
 
-- [x] **Design decision**: All DNS-critical paths fail-open. KV outage degrades features but never blocks legitimate DNS queries — and no longer disables rate limiting (it is in-memory).
-- [ ] **Admin API**: Correctly fails-closed — admin ops require KV. This is expected behavior.
+- Use distinct Worker names, namespaces, secrets and routes for staging and production. Do not commit account-specific config. The commented bindings in `wrangler.toml` are examples. Verify the actual bindings and routes on the target before deploying. A config with omitted bindings can disconnect existing storage.
+- Keep `PUBLIC_STATS` and `EXTENDED_ERRORS` off unless selected. Preserve `DNS_PRIVACY`. Check `UPSTREAM` before enabling `UPSTREAM_STRICT`. A Quad9-only deployment supports binary DNS queries but has no compatible JSON upstream.
+- Set `BUILD_TIME` to the candidate's UTC build timestamp if available. An unset value is reported as unavailable. The package version is part of the bundle.
+- The admin API requires a strong secret. Prefer a random value with at least 32 characters, set by the owner through the account's secret manager. Use `ADMIN_ALLOWED_IPS` where practical. Verify empty and weak credentials fail closed.
+- Validate the absence of request bodies, query parameters, individual domains, keys and IP addresses in application logs with synthetic requests. Review account-level logging, traces, analytics and retention separately. Do not infer privacy from a single Worker setting.
 
-## 3. Cold Start Impact
+## 3. Upgrade data without losing manual rules
 
-| Item | Cold Start Cost | Memory |
-|------|----------------|--------|
-| `CORE_BLOCKLIST` Set (294 domains) | Set construction from literal array | ~15–20 KB |
-| `statsMap` (resolver scores) | Empty Map creation | <1 KB |
-| `sortedDomains` (blocklist viewer) | Lazy — only on `/blocklist` access | ~15 KB when triggered |
-| `requestCounter` | Single number | 8 bytes |
+1. Freeze old writers, including any legacy import jobs. Back up the active KV snapshot and configuration to protected storage. Verify a restore in a separate namespace. Keep the old bindings intact.
+2. Start with the existing KV snapshot. Each old block and allow entry is treated as personal because its source cannot be inferred. Pin the initial copy with `RULE_SEED_SHA256` using the SHA-256 hex digest of the exact UTF-8 KV payload, including original line endings. A mismatched seed is rejected. Review duplicates later. Never replace this snapshot with an empty import.
+3. Introduce the SQLite classes as a separate, compatible deployment. Review migration tags on the target. Use a fresh unique migration for genuinely new classes. Do not replay initial migrations or delete existing classes. Test initialization with the previous data and keep a rollback build with the same exports and storage schema.
+4. Validate the coordinated writer on staging. Create an exception, preview a subdomain, undo the change, and compare the resulting decision. Run a partial-source import test. Confirm a stale revision returns 409 and that a failed KV write leaves the previous published state intact.
+5. Wait until published and edited revisions match. Check other edge locations separately. KV replication and the five-minute in-memory snapshot can delay visibility. Refresh affects one isolate. Only one version of the management writer may accept edits during rollout.
+6. If the panel reports `publicationConflict`, keep edits frozen and compare the KV payload to the backed-up and coordinated revisions. Check for stale replicas and older writers before resolving anything. KV offers no atomic compare-and-set operation.
+7. Resume edits after traffic converges. Keep the external backup. In-app undo covers the preceding revision only.
 
-- [ ] **Acceptable**: Total module-level allocation is ~20 KB. No file I/O, no network calls during module init. Cold start is dominated by V8 isolate creation (Cloudflare-managed), not application code.
-- [ ] **Blocklist size ceiling**: The 294-domain Set is inline in the bundle. If the list grows to 5 000+, consider migrating to KV-only with in-memory LRU cache.
+## 4. Capacity and release gates
 
-## 4. CPU Time Estimation Under Load
+- Check [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [KV limits](https://developers.cloudflare.com/kv/platform/limits/), [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) and the actual account's remaining allowance. Worker requests include cache hits and dashboard loads. Cold list parsing, imports and large policy comparisons require independent CPU measurements.
+- Review aggregated account metrics at 80% of the daily budget. Turn off public counters and set `STATS_ENABLED=false` if needed. This is an operator action. It stops new batches, while existing alarms can still finish pending writes. Do not switch to a paid plan automatically.
+- For an existing service with compatible bindings, promote the candidate through 5%, 25% and 100% when [gradual deployment](https://developers.cloudflare.com/workers/versions-and-deployments/gradual-deployments/) is available. For the first two steps, observe at least 15 minutes and 100 control queries per step. If the sample is insufficient, report that explicitly and use isolated staging for synthetic traffic. New Workers require a separate staging deployment first.
+- Check `/health` and `/transparency?format=json` against the candidate and Cloudflare deployment ID. Confirm the expected provider set and flags. Verify a known valid A/AAAA answer and an expected block over JSON and binary GET/POST. Distinguish transport failure, DNS failure and policy blocks. Use read-only production checks.
+- Stop on loss of rules, disclosure, wrong answers, unexpected providers, quota errors, a failed smoke test or unexplained latency regression. Record the failing gate. Do not promote the affected version.
 
-| Operation | CPU Time (est.) | Frequency |
-|-----------|----------------|-----------|
-| `Set.has()` blocklist lookup | <0.01 ms | Every query |
-| `isDGA()` entropy calculation | ~0.05 ms | Every query |
-| `parseDomainFromWire()` | ~0.02 ms | Wire queries |
-| `shannonEntropy()` | ~0.03 ms | DGA-flagged domains |
-| `hashIp()` SHA-256 | ~0.1 ms | `/whoami` only |
-| QR code generation (setup.ts) | ~5 ms | Client-side JS, not on Worker |
+## 5. Recover
 
-- [ ] **Total CPU per DNS query**: ~0.1 ms sync + network I/O wait. Well within the 10 ms free tier / 50 ms paid tier CPU limits.
-- [ ] **No CPU-heavy operations**: All scoring, entropy, and parsing are O(n) on short strings (<100 chars). No recursion, no heavy crypto on hot path.
-
-## 5. Memory Usage Review
-
-| Structure | Scope | Size | Bounded? | Auto-cleanup? |
-|-----------|-------|------|----------|---------------|
-| `statsMap` (resolver.ts) | Module | 3 entries × ~70 bytes | Yes (3 resolvers) | 10-min window reset |
-| `CORE_BLOCKLIST` (blocklist.ts) | Module | 294 strings | Yes (hardcoded) | N/A — constant |
-| `sortedDomains` (blocklistViewer.ts) | Module | 294 strings (sorted copy) | Yes (lazy, bounded) | Never — persists per isolate |
-| `requestCounter` (stats.ts) | Module | 1 number | Yes | Wraps at Number.MAX_SAFE_INTEGER |
-| `VOWELS` Set (abuse.ts) | Module | 10 chars | Yes | N/A — constant |
-
-- [ ] **No unbounded growth**: All in-memory structures are either constant-size or auto-resetting.
-- [ ] **No memory leaks**: No event listeners, no growing arrays, no closure captures that prevent GC.
-- [ ] **Isolate lifetime**: Cloudflare recycles isolates automatically. Module state resets on recycle.
-
-## 6. Rate Limit Sanity
-
-### DNS Endpoint (`/dns-query`)
-
-| Parameter | Value |
-|-----------|-------|
-| Max queries/IP/min | 200 |
-| Max suspicious/IP/min | 3 |
-| Window | 60 seconds |
-| Block duration | 5 minutes |
-| KV key format | `abuse:{IP}` |
-| KV TTL | block_duration + 60s (auto-expire) |
-
-### Admin Endpoint (`/admin/*`)
-
-| Parameter | Value |
-|-----------|-------|
-| Max failed auth/IP | 10 per 5 min |
-| Max total requests/IP | 100 per 10 min |
-| Block duration (failed) | 5 minutes |
-| Block duration (total) | 10 minutes |
-| KV key format | `rl:{IP}` |
-| KV TTL | window + 60s (auto-expire) |
-
-- [ ] **200 queries/min is reasonable**: A typical browser makes ~50–100 DNS queries/min during active browsing. 200 provides 2–4x headroom.
-- [ ] **Suspicious escalation**: 3 suspicious queries (DGA/ANY) in 60s triggers a 5-min block. This is aggressive enough to stop probing but unlikely to hit normal users.
-- [ ] **Admin brute-force**: 10 failed attempts in 5 min → block. Standard for API key auth.
-- [ ] **No KV key collision**: DNS abuse uses `abuse:` prefix, admin rate limit uses `rl:` prefix, stats use `stats:` prefix. No overlap.
-- [ ] **Auto-cleanup**: All KV rate limit records have `expirationTtl`. No manual cleanup needed.
-- [ ] **Race condition**: Concurrent requests from same IP can bypass the rate limit briefly (read-then-write, not atomic). Acceptable for DNS — exact enforcement is not critical.
-
-## 7. Abuse False Positive Risk
-
-### DGA Detection Thresholds
-
-| Heuristic | Threshold | Triggers On |
-|-----------|-----------|-------------|
-| Long consonant-only | Label >25 chars AND 0 vowels | `bcdfghjklmnpqrstvwxyz12345.evil.com` |
-| High entropy | Label >10 chars AND entropy >3.5 bits | `k8s3d9f2x1z7w4q6.api.com` |
-
-### False Positive Analysis
-
-| Domain Pattern | Length | Entropy | Vowels | DGA? | Risk |
-|----------------|--------|---------|--------|------|------|
-| `d111111abcdef8.cloudfront.net` | 14 | ~3.2 | Yes (a,e) | No | Safe |
-| `cdn-abc123def456.example.com` | 17 | ~3.5 | Yes (a,e) | Borderline | Low |
-| `xyzw1234567890abcdefghijk.api.com` | 24 | ~3.8 | Yes (a,e,i) | No (has vowels) | Safe |
-| `bcdfghjklmnpqrstvwxyz12345.evil.com` | 27 | ~3.9 | No | **Yes** | Very rare |
-| `a1b2c3d4e5.service.com` | 10 | ~3.3 | Yes (a,e) | No (≤10 chars) | Safe |
-
-- [ ] **DGA flagging is non-blocking**: `isDGA()` returns `allowed: true, flag: 'suspicious'`. Queries are NOT refused — only counted toward the 3-suspicious-per-minute escalation.
-- [ ] **Escalation risk**: A user would need 3 high-entropy or vowel-less domain lookups within 60 seconds to trigger a block. This is unlikely for legitimate browsing.
-- [ ] **Only checks leftmost label**: TLDs, SLDs, and CDN suffixes are not evaluated. `long-random-string.cloudfront.net` only checks `long-random-string`.
-- [ ] **Entropy 3.5 threshold**: Pure random alphanumeric has entropy ~5.17. English words have ~3.0–3.5. The threshold sits at the boundary — some legitimate hash-based subdomains may be flagged but not blocked.
-
-## 8. Cache Invalidation Edge Cases
-
-| Scenario | Behavior | Risk |
-|----------|----------|------|
-| DNS record TTL changes upstream | Cached response served until old TTL expires | Low — max 3600s (1h) |
-| Domain moves to new IP | Stale cache for up to MAX_TTL (3600s) | Medium |
-| Newly blocked domain (added to KV) | Cache doesn't serve blocked domains (block check runs before cache) | None |
-| Cache API unavailable | Falls back to upstream resolve | None |
-| TTL=0 from upstream | Clamped to MIN_TTL (60s) | Low — 60s stale max |
-| NXDOMAIN response | Cached with extracted TTL or DEFAULT_TTL (300s) | Low |
-| Blocked domain unblocked (removed from KV + core) | Cache was never populated (blocked domains skip cache) | None |
-
-- [ ] **Cache key ignores DO/CD flags**: Cache key = `domain/TYPE`. Two clients, one requesting DNSSEC validation (DO=1) and one not, share the same cached response. AD flag in cached response may not match client expectations.
-- [ ] **Wire format queries are not cached**: Only JSON-format DNS queries use the cache. Wire queries always go to upstream. This is by design — wire format responses are harder to parse for TTL.
-- [ ] **No manual cache purge**: There is no admin endpoint to purge the Cache API. Entries expire naturally via TTL. If an emergency purge is needed, deploy a code change or use Cloudflare dashboard.
-- [ ] **Cache stampede**: Multiple concurrent cache misses for the same domain will all fetch upstream. No mutex/lock. Acceptable — upstream DNS handles concurrent queries fine.
-
-## 9. DNSSEC Behavior Review
-
-| Scenario | AD Flag | CD Flag | RCODE | Correct? |
-|----------|---------|---------|-------|----------|
-| Allowed query (upstream response) | Preserved from upstream | Preserved from upstream | Preserved | Yes |
-| Blocked domain (NXDOMAIN) | `false` | `false` | 3 (NXDOMAIN) | Yes — synthetic response, no DNSSEC |
-| Abuse refused | `false` | `false` | 5 (REFUSED) | Yes — not a DNS answer |
-| Cached JSON response | Preserved (body is verbatim upstream) | Preserved in body | Preserved | Yes |
-| Wire blocked response | Bit 5 of byte 3 = 0 (AD=0) | Not set | 3 (NXDOMAIN) | Yes |
-| Wire refused response | Bit 5 of byte 3 = 0 (AD=0) | Not set | 5 (REFUSED) | Yes |
-
-- [ ] **Upstream DNSSEC**: All three upstreams (Cloudflare, Google, Quad9) support DNSSEC validation. The AD flag is set by upstream when the domain validates. UnfilteredHub passes this through transparently.
-- [ ] **Synthetic responses**: Blocked and refused responses correctly set AD=false. These are proxy-generated, not DNSSEC-validated.
-- [ ] **Client-side DNSSEC**: If a client sets CD=1 (checking disabled), this is forwarded to upstream in JSON format (pass-through). Wire format also passes through.
-- [ ] **Cache + DNSSEC**: Cached responses preserve the original AD flag. A response that was AD=true will remain AD=true when served from cache, even if the DNSSEC signature has expired between cache write and read. This is standard behavior for DNS caches.
-
-## Summary
-
-| Area | Status | Notes |
-|------|--------|-------|
-| Worker limits | **PASS** | 5 subrequests max, <0.1ms CPU |
-| KV failure | **PASS** | All DNS paths fail-open |
-| Cold start | **PASS** | ~20 KB module-level, no I/O |
-| CPU time | **PASS** | Sub-millisecond sync ops |
-| Memory | **PASS** | All structures bounded |
-| Rate limits | **PASS** | 200/min DNS, 10/5min admin auth |
-| Abuse FP | **PASS** | DGA flags only, 3-strike escalation |
-| Cache | **WARN** | DO/CD flag sharing, no manual purge |
-| DNSSEC | **PASS** | AD preserved for upstream, false for synthetic |
-
-### Action Items Before Deploy
-
-1. **Monitor KV usage**: Set up alerting for KV read/write quotas approaching free-tier limits.
-2. **Consider DO/CD cache key**: If DNSSEC-strict clients are expected, add DO flag to cache key to prevent AD flag mismatch.
-3. **Test with real DNS clients**: Verify behavior with `dig`, `kdig`, Firefox DoH, and iOS/Android private DNS.
-4. **Set up Cloudflare Workers analytics**: Monitor error rates, latency percentiles, and cache hit ratio.
-5. **Wrangler version**: Wrangler 4.129.0 is pinned through the package lock and verified with a production dry-run build.
+[Worker rollback](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) does not restore stored data. A class lifecycle change can restrict rollback targets. With authorization, select the compatible known-good deployment. Freeze writes before restoring rules. Prefer a new revision through the coordinator or recover the backed-up state in a separate namespace with a matching coordinator. Do not edit KV behind an active writer. Confirm the active version, counts, representative exceptions, DNS and admin reads before resuming traffic.

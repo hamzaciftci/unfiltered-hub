@@ -3,6 +3,9 @@
  * Generates DNS-over-HTTPS configuration profiles for iOS/iPadOS/macOS
  */
 
+import { dohUrl, requireHost } from './uiHost';
+import { escXml as escapeXml } from './utils';
+
 function generateUUID(seed: string): string {
   // Deterministic UUID v4-like from domain string
   let hash = 0;
@@ -16,8 +19,9 @@ function generateUUID(seed: string): string {
   return `${hex.slice(0, 8)}-${h2.slice(0, 4)}-4${h3.slice(1, 4)}-a${h4.slice(1, 4)}-${hex}${h2.slice(0, 4)}`.toUpperCase();
 }
 
-export function generateMobileConfig(domain: string): string {
-  const dohURL = `https://${domain}/dns-query`;
+export function generateMobileConfig(input: string): string {
+  const domain = requireHost(input);
+  const dohURL = dohUrl(domain);
   const payloadUUID = generateUUID(domain + '-payload');
   const profileUUID = generateUUID(domain + '-profile');
 
@@ -57,7 +61,7 @@ export function generateMobileConfig(domain: string): string {
         </dict>
     </array>
     <key>PayloadDescription</key>
-    <string>UnfilteredHub DNS-over-HTTPS profili. Tüm DNS sorgularinizi sifreler.</string>
+    <string>UnfilteredHub DNS over HTTPS · ${escapeXml(domain)}</string>
     <key>PayloadDisplayName</key>
     <string>UnfilteredHub DoH</string>
     <key>PayloadIdentifier</key>
@@ -75,17 +79,8 @@ export function generateMobileConfig(domain: string): string {
     <key>ConsentText</key>
     <dict>
         <key>default</key>
-        <string>Bu profil DNS sorgularinizi HTTPS uzerinden sifreleyerek gizliliginizi korur. UnfilteredHub</string>
+        <string>DNS over HTTPS · ${escapeXml(dohURL)}</string>
     </dict>
 </dict>
 </plist>`;
-}
-
-function escapeXml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
 }

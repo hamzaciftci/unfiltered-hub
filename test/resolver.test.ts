@@ -24,7 +24,7 @@ describe('upstream fallback', () => {
       if (url.includes('cloudflare-dns.com')) {
         throw new TypeError('network error');
       }
-      return new Response(JSON.stringify({ Status: 0, Answer: [] }), {
+      return new Response(JSON.stringify({ Status: 0, Question: [{ name: 'example.com.', type: 1 }], Answer: [] }), {
         headers: { 'Content-Type': 'application/dns-json' },
       });
     });
@@ -32,6 +32,7 @@ describe('upstream fallback', () => {
     const result = await resolveJson('example.com', 'A');
     expect(result.resolver).toBe('Google');
     expect(calls.length).toBe(2);
+    expect(new URL(calls[1]).pathname).toBe('/resolve');
   });
 
   it('falls back when the first resolver returns a non-ok status', async () => {
@@ -40,7 +41,7 @@ describe('upstream fallback', () => {
       if (url.includes('cloudflare-dns.com')) {
         return new Response('upstream error', { status: 502 });
       }
-      return new Response(JSON.stringify({ Status: 0, Answer: [] }), {
+      return new Response(JSON.stringify({ Status: 0, Question: [{ name: 'example.com.', type: 1 }], Answer: [] }), {
         headers: { 'Content-Type': 'application/dns-json' },
       });
     });
@@ -61,7 +62,7 @@ describe('upstream fallback', () => {
             reject(new DOMException('The operation was aborted', 'AbortError')));
         });
       }
-      return Promise.resolve(new Response(JSON.stringify({ Status: 0, Answer: [] }), {
+      return Promise.resolve(new Response(JSON.stringify({ Status: 0, Question: [{ name: 'example.com.', type: 1 }], Answer: [] }), {
         headers: { 'Content-Type': 'application/dns-json' },
       }));
     });

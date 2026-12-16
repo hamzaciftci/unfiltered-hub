@@ -1,453 +1,112 @@
-# UnfilteredHub — Tam Kullanım Kılavuzu
+# UnfilteredHub v3 kullanım kılavuzu
 
-## Bu Nedir?
+Kendi DNS-over-HTTPS (DoH) sunucunuzun adresini cihazınıza ekleyin. Bir uygulama açılmazsa alan adını panelde denetleyin. Değişikliği önce örnekler üzerinde görün, ardından uygulayın.
 
-UnfilteredHub, **kendi DNS-over-HTTPS (DoH) sunucunuzu** Cloudflare Workers üzerinde çalıştırmanızı sağlayan açık kaynaklı bir projedir. DNS sorgularınızı HTTPS ile şifreleyerek internet servis sağlayıcınızın (ISP) hangi sitelere girdiğinizi görmesini engeller.
+Bu kılavuzdaki `dns.example` temsili bir sunucudur. Kendi Worker adresinizi kullanın. Birden fazla cihaz aynı adrese bağlandığında hepsi aynı filtre profilini kullanır.
 
-Kısaca: İnternette hangi siteye girdiğinizi kimse göremez.
+## 1. Hedef adresi kontrol edin
 
----
+1. Worker ana sayfasını açın. Türkçe için `/?lang=tr`, İngilizce için `/?lang=en` kullanabilirsiniz.
+2. `/setup?lang=tr` sayfasında cihazı seçin. Sunucu alan adını veya tam DoH adresini girin. `dns.example` ve `https://dns.example/dns-query` aynı hedefi belirtir.
+3. **Ayarları önizle** düğmesini seçin. Alan adının size ait olduğunu doğrulayın. QR kodu yalnızca gösterilen HTTPS adresini içerir. QR kodu Worker içinde üretilir.
+4. Önceki DNS ayarlarınızı kaydedin. Daha sonra gerekirse bu ayarlara dönebilirsiniz.
 
-## Ne İşe Yarar?
+### Cihaza göre uygulama
 
-### 1. DNS Sorgularını Şifreler
+| Cihaz | Yapılacak işlem | Önceki ayara dönüş |
+| --- | --- | --- |
+| iPhone, iPad, Mac | İmzasız Apple profilini indirin. Hedefi ve ağ kapsamını inceleyin. Profili aygıtın profil yönetimi bölümünden yükleyin. | Aygıt Yönetimi bölümünde UnfilteredHub DoH profilini kaldırın. |
+| Android | DoH destekleyen bir uygulamada özel sunucu adresini kullanın. Uygulama DNS Stamp kabul ediyorsa aynı hedefin damgasını kopyalayabilirsiniz. | Uygulamayı durdurun ve kayıtlı DNS yapılandırmanızı geri yükleyin. |
+| Chrome, Edge | Güvenli DNS ayarında özel sağlayıcıyı seçin ve tam HTTPS adresini yapıştırın. | Önceki sağlayıcıyı seçin. |
+| Firefox | Gizlilik ve Güvenlik bölümünde HTTPS üzerinden DNS ayarına özel sunucuyu girin. | Önceki koruma düzeyine ve sağlayıcıya dönün. |
+| Windows 11 | Tarayıcınız için yukarıdaki adımları uygulayın. Bu işlem yalnızca o tarayıcıyı kapsar. | Tarayıcıdaki DNS seçimini geri alın. |
 
-Normal internet kullanımında DNS sorguları düz metin olarak gönderilir. Bu, ISP'nizin (Türk Telekom, Vodafone, Turkcell vb.) hangi sitelere girdiğinizi görebilmesi ve hatta engelleyebilmesi anlamına gelir.
+Android’in sistem düzeyindeki Özel DNS alanı DNS-over-TLS (DoT) kullanır. Bu Worker DoH sunar. İndirilen JSON dosyası uygulama ayarlarını tarif eder. Android’e sistem profili olarak yüklenemez. Tarayıcı ayarları da diğer uygulamaların DNS seçimini değiştirmez.
 
-UnfilteredHub tüm DNS sorgularınızı HTTPS üzerinden şifreler. ISP'niz yalnızca Cloudflare'e giden şifreli trafik görür — hangi siteye girdiğinizi göremez.
+## 2. Bağlantıyı sınayın
 
-**Akış:**
-```
-Cihazınız → HTTPS şifreli → Cloudflare Worker'ınız → DNS Sunucusu → Yanıt
-```
+`/whoami?lang=tr` sayfasında **Bağlantıyı test et** düğmesi `example.com` için bir A sorgusu gönderir. Üç sonucu ayrı değerlendirin.
 
-ISP'niz yalnızca "Cloudflare'e bağlanıyor" bilgisini görür. "google.com açmak istiyor" bilgisini göremez.
+| Gösterge | Nasıl okunur? |
+| --- | --- |
+| Worker erişimi | Bir HTTP yanıtı alındı mı? `/health` sürümü ve yapılandırılmış sağlayıcıları gösterir. |
+| Örnek DNS yanıtı | Beklenen soru, başarılı DNS durumu ve geçerli bir IPv4 yanıtı var mı? Tek başına HTTP 200 yeterli değildir. |
+| Cihazın DNS yolu | Diğer uygulamaların hangi sunucuya başvurduğu bu testle belirlenemez. Bu alan “Doğrulanamadı” olarak kalır. |
 
-### 2. Reklamları ve İzleyicileri Engeller
+Sıkı sağlayıcı seçimi yalnız Quad9 ile sınırlandırılmışsa ikili DoH çalışırken JSON bağlantı testi başarısız olabilir. Sağlayıcı biçimlerini `/transparency?format=json` sayfasından inceleyin.
 
-İçerisinde 380'den fazla reklam ve izleyici domain'i gömülü olarak gelir. Bu domain'ler sorgulandığında otomatik olarak engellenir (NXDOMAIN döner).
+## 3. Yanlış engeli düzeltin
 
-**Engellenen kategoriler:**
-- Google Ads, DoubleClick, AdSense
-- Facebook/Meta reklam ve izleme pikselleri
-- Google Analytics, Tag Manager
-- Amazon reklam sistemi
-- Microsoft/Bing reklamları ve telemetri
-- Twitter/X, TikTok analitik
-- Criteo, Taboola, Outbrain (içerik reklamları)
-- Hotjar, FullStory (oturum kayıt)
-- Mixpanel, Segment, Amplitude (analitik)
-- Popup ve yönlendirme ağları
-- Türk reklam ağları
-- Mobil reklam SDK'ları (Adjust, AppsFlyer)
-- Kripto madencilik scriptleri
-- Bilinen zararlı domain'ler
-- Smart TV ve IoT telemetri
+`/admin/dashboard?lang=tr` sayfasını yalnızca güvendiğiniz Worker üzerinde açın. Anahtarı giriş ekranına yazın. Anahtar sayfa belleğinde tutulur. Tarayıcı sayfasını yeniden yüklemek veya 15 dakika işlem yapmamak oturumu kapatır.
 
-Ek olarak, Cloudflare KV ile kendi özel engel listenizi oluşturabilirsiniz.
+Örneğin `img.shop.example` açılmıyorsa şu yolu izleyin.
 
-### 3. DNS Yanıtlarını Önbelleğe Alır
+1. **Kural denetimi** ekranına yalnızca alan adını yazın. Kontrol, üst DNS sağlayıcısına sorgu göndermeden eşleşen kuralı gösterir.
+2. Engelin `shop.example` gibi daha geniş bir kuraldan gelip gelmediğine bakın. Yalnızca gereken alt alan için **İzin** ve **Ekle** seçin.
+3. Ek örnekler alanına `cdn.img.shop.example` ve `shop.example` yazın. **Etkisini önizle** ile sonuçları karşılaştırın. Yeni izin hedefi ve onun alt alanlarını kapsar.
+4. Sonuç uygunsa **Onayla ve uygula** seçin. Bir sürüm çakışmasında panelde **Yenile** düğmesini kullanın ve önizlemeyi tekrarlayın.
+5. Sürümlü yönetimde **Sürüm** ile **Yayımlanan** değerlerini karşılaştırın. Yayın, KV yayılımı, Worker belleği ve cihaz önbelleği nedeniyle geçiş gecikebilir. Gerekiyorsa **Son değişikliği geri al** ile önceki kuralları yeni bir sürüm olarak uygulayın.
 
-Aynı domain'e yapılan tekrarlayan DNS sorguları önbellekten (cache) anında yanıtlanır. Bu sayede:
-- DNS çözümleme süresi azalır (daha hızlı internet)
-- Upstream DNS sunucularına istek azalır
-- Cloudflare Workers kotası daha verimli kullanılır
+**İzinler her zaman önce gelir.** Diğer kurallar sırasıyla kişisel veya özel profil engelleri, odak saatleri, içe aktarılan liste ve yerleşik liste üzerinden değerlendirilir. Hiçbiri eşleşmezse Worker çözümleme yapar. Üst sağlayıcının ayrı bir filtre politikası olabilir.
 
-**Önbellek ayarları:**
-- Minimum TTL: 60 saniye
-- Maksimum TTL: 1 saat
-- Varsayılan TTL: 5 dakika
-- Upstream DNS yanıtındaki TTL değerine göre otomatik ayarlanır
+**Listeler** ekranında kişisel engelleri, kişisel izinleri ve içe aktarılan alanları ayrı inceleyin. Kaynak kayıtları sürüm özetini, kaynak dosya zamanını, lisansı ve atlanan satırları gösterir. Herkese açık `/blocklist` ekranı yalnızca yerleşik listeyi içerir.
 
-### 4. Birden Fazla DNS Sunucusu ile Çalışır
+## 4. Profil ve odak saatlerini seçin
 
-3 farklı DNS sunucusu arasında otomatik failover yapar:
+**Profiller ve odak** bölümünde aynı anda tek profil etkindir. Profiller, zamanlama, sürümlü güncelleme ve geri alma için `BLOCKLIST` ile `RULE_STORE` birlikte gerekir.
 
-| Öncelik | Sunucu | Adres |
-|---------|--------|-------|
-| 1 | Cloudflare DNS | 1.1.1.1 |
-| 2 | Google DNS | 8.8.8.8 |
-| 3 | Quad9 DNS | 9.9.9.9 |
+- **Dengeli** yerleşik listeyle içe aktarılan listeyi birlikte kullanır.
+- **Sıkı** bunlara ek olarak panelde gösterilen alanları engeller.
+- **Özel** iki listeyi bağımsız açmanıza ve en çok 500 ek engel tanımlamanıza izin verir.
 
-Cloudflare yanıt vermezse otomatik olarak Google'a, o da vermezse Quad9'a geçer. Her deneme 3 saniye timeout ile sınırlıdır. Hangi sunucunun yanıtladığı `X-Resolver` başlığında görülebilir.
+Profilin **Sıkı** seçeneği alan adlarını etkiler. `UPSTREAM_STRICT` ise sorguların hangi sağlayıcılara gidebileceğini belirler.
 
-Sıralama `UPSTREAM` ortam değişkeni ile değiştirilebilir:
-```
-UPSTREAM = "google,cloudflare,quad9"
-```
+Odak saatleri başlangıçta kapalıdır. Saat dilimini, başlangıç günlerini, saat aralığını ve engellenecek alanları seçin. Örneğin `Europe/Istanbul` ile pazartesi 22.00–07.00 aralığı salı 07.00’de sona erer. Çakışan aralıkların alanları birleşir. Kişisel izinler geçerliliğini korur. Zamanlamayı panelden 15 dakika veya bir saat duraklatabilirsiniz.
 
-### 5. Admin Dashboard Sunar
+En çok 100 örnek alan girip **Karşılaştır** düğmesine basın. Karşılaştırma o andaki sonuçları gösterir. Onay verdiğinizde profil ve odak ayarları birlikte kaydedilir.
 
-Web tabanlı admin paneli ile sunucunuzu izleyebilir ve yönetebilirsiniz:
+## 5. Sayaçları yorumlayın
 
-- **İstatistik kartları:** Bugünkü toplam sorgu, engellenen, önbellekten yanıtlanan
-- **7 günlük grafik:** Günlük sorgu trendleri (bar chart)
-- **Resolver durumu:** Hangi DNS sunucularının aktif olduğu
-- **Engel listesi yönetimi:** Domain ekleme/silme, listeleme
-- **Otomatik yenileme:** 30 saniyede bir güncellenir
+**Özet** ekranında UTC gününe göre toplam sorgu, engel, önbellek isabeti, hata oranı ve yedi günlük geçmiş bulunur. Etkin sekmede açık oturum yaklaşık beş dakikada bir veriyi yeniler. Gizli sekmede otomatik sorgulama durur.
 
-Erişim: `https://worker-adresiniz/admin/dashboard`. Anahtarınızı giriş ekranında girin; anahtar URL'ye yazılmaz.
+- Paneli yenilediğiniz zamanla sayaçların son kaydedildiği zaman farklı olabilir. Veriler toplu aktarıldığı için kısa ömürlü Worker süreçlerindeki sayımlar eksik kalabilir.
+- Ölçüm olmadığında gecikme gösterilmez. Ölçülen süre, o Worker sürecindeki seçilen üst sağlayıcının tahminidir. Cihazınızdaki toplam süreyi göstermez.
+- `BLOCKLIST` KV bağlantısı yoksa kayıtlı sayım verisi kullanılamaz. Herkese açık istatistikler varsayılan olarak kapalıdır.
+- Geçmişte veri olmayan günler grafikte gösterilmez. Sunucu işletmecisi `STATS_ENABLED="false"` ile yeni sayımları ve herkese açık gösterimi durdurabilir. Kişisel kurallar çalışmayı sürdürür.
 
-### 6. Tüm Cihazları Destekler
+## 6. Yerel deneme ve liste içe aktarma
 
-| Platform | Yöntem | Endpoint |
-|----------|--------|----------|
-| iPhone / iPad / Mac | .mobileconfig profili | `/apple-profile?domain=...` |
-| Android | Kurulum rehberi + JSON config + DNS Stamp | `/android?domain=...` |
-| Windows 11 | Yerleşik DoH ayarları | Manuel yapılandırma |
-| Chrome / Edge | Tarayıcı güvenli DNS | Manuel yapılandırma |
-| Firefox | DoH ayarları | Manuel yapılandırma |
+Node.js 22.19+ veya 24 ve npm 10+ kullanın. Proje kökünde şu komutları çalıştırın.
 
----
-
-## Ne Yapmaz?
-
-### 1. VPN Değildir
-
-UnfilteredHub bir VPN değildir. Yalnızca DNS sorgularını şifreler. Web trafiğinizin kendisini (hangi sayfayı açtığınız, ne indirdiğiniz) şifrelemez. Zaten çoğu web sitesi HTTPS kullanır, ancak ISP'niz hangi IP adreslerine bağlandığınızı görebilir.
-
-**DNS şifreleme gizler:** Hangi domain'i sorguladığınızı
-**DNS şifreleme gizlemez:** Hangi IP'ye bağlandığınızı, ne kadar trafik oluşturduğunuzu, bağlantı zamanlarını
-
-Tam gizlilik için VPN + DoH kombinasyonu önerilir.
-
-### 2. IP Adresinizi Gizlemez
-
-Ziyaret ettiğiniz web siteleri gerçek IP adresinizi görür. UnfilteredHub yalnızca DNS katmanında çalışır, IP maskeleme yapmaz.
-
-### 3. Tüm Reklamları Engellemez
-
-DNS tabanlı reklam engelleme, yalnızca ayrı domain'lerden yüklenen reklamları engeller. Aynı domain üzerinden sunulan reklamları (örneğin YouTube'un kendi reklam sistemi) engelleyemez.
-
-**Engelleyebildiği:** `ads.doubleclick.net`, `tracking.facebook.com` gibi ayrı domain'ler
-**Engelleyemediği:** `youtube.com/ads`, `instagram.com` içi reklamlar
-
-Daha kapsamlı reklam engelleme için tarayıcı eklentisi (uBlock Origin gibi) ile birlikte kullanılması önerilir.
-
-### 4. DNS-over-TLS (DoT) Desteklemez
-
-Cloudflare Workers HTTPS üzerinden çalıştığı için yalnızca DNS-over-HTTPS (DoH) destekler. DNS-over-TLS (DoT, port 853) desteklenmez.
-
-Bu, Android'in yerleşik "Özel DNS" özelliğinin (DoT kullanan) doğrudan kullanılamaması anlamına gelir. Android'de DoH için Intra veya Nebulo gibi uygulamalar gerekir.
-
-### 5. Sınırsız İstek Sunmaz
-
-Cloudflare Workers ücretsiz plan limitleri:
-- **Günlük:** 100.000 istek
-- **Aylık:** ~1.000.000 istek (aşılırsa Workers çalışmayı durdurur)
-
-Ortalama bir kullanıcı günde yaklaşık 5.000-10.000 DNS sorgusu yapar. Bu, ücretsiz planın 10-20 cihaz için yeterli olması anlamına gelir.
-
-Daha fazla cihaz veya yoğun kullanım için Cloudflare Workers Paid plan ($5/ay, 10M istek) geçilebilir.
-
-### 6. Uçtan Uca Anonimlik Sağlamaz
-
-DNS sorgularınız Cloudflare'in altyapısından geçer. Cloudflare teknik olarak sorguları görebilir (ancak politikaları gereği kaydetmez). Ayrıca upstream DNS sunucuları (Google DNS, Quad9) da sorguları görür.
-
-Tam anonimlik için Tor ağı gibi çözümler gerekir.
-
-### 7. Mevcut DNS Engellerini Kaldırmaz
-
-Eğer ISP'niz belirli IP adreslerini engelliyorsa (IP bazlı engelleme), DNS şifreleme bu engeli kaldırmaz. DNS şifreleme yalnızca DNS bazlı engelleri aşar.
-
-**Aşabildiği:** DNS manipülasyonu ile yapılan engellemeler (domain bazlı)
-**Aşamadığı:** IP bazlı engellemeler, DPI (Deep Packet Inspection) ile yapılan engellemeler
-
-### 8. Lokal DNS Cache Yönetimi Yapmaz
-
-Önbellek Cloudflare'in edge sunucularında tutulur. Cihazınızdaki yerel DNS önbelleğini yönetmez veya değiştirmez.
-
-### 9. DNSSEC Doğrulaması Yapmaz
-
-UnfilteredHub upstream DNS sunucusunun DNSSEC doğrulamasına güvenir. Kendi başına ek DNSSEC doğrulaması yapmaz. Cloudflare DNS (1.1.1.1) ve Quad9 zaten DNSSEC doğrulaması yapar.
-
----
-
-## Nasıl Kullanılır?
-
-### Adım 1: Gereksinimler
-
-- **Node.js 22+** ve **npm 10+** yüklü olmalı
-- **Cloudflare hesabı** (ücretsiz) açılmalı
-- Terminal / komut satırı kullanılmalı
-
-### Adım 2: Projeyi İndir ve Kur
-
-```bash
-git clone https://github.com/hamzaciftci/unfiltered-hub.git
-cd unfiltered-hub
-npm ci
+```sh
+npm ci --ignore-scripts
+npm run check
+npm run test:browser
+npm run dev
 ```
 
-### Adım 3: Cloudflare'e Giriş Yap
+`npm run check` yerel paketi hazırlar ve Worker testlerini çalıştırır. Tarayıcı testleri için Playwright Chromium kurulumu gerekir. `npm run dev` ile açılan yerel adresi terminalden okuyun. DNS sorguları gerçek sağlayıcılara gidebilir. Çevrimdışı test için otomatik testleri kullanın.
 
-```bash
-npx wrangler login
+İçe aktarma komutu iki yerel dosya bekler. Desteklenen iki örnek satır `0.0.0.0 ads.example` ve `||tracker.example^` biçimindedir. Dosya kaynaklarını ve kullanım izinlerini kendiniz doğrulayın.
+
+```sh
+npm run import -- --hosts hosts.txt --adguard filter.txt
 ```
 
-Tarayıcınız açılır, Cloudflare hesabınızla giriş yapın.
-
-### Adım 4: Admin API Key Ayarla
-
-Production için (güvenli):
-```bash
-npx wrangler secret put ADMIN_KEY
-# Güçlü bir key girin (örnek: openssl rand -hex 32)
-```
-
-Lokal geliştirme için `.dev.vars.example` dosyasını `.dev.vars` olarak kopyalayın ve anahtarı bu dosyada tanımlayın. `.dev.vars` Git tarafından yok sayılır.
-
-### Adım 5: Deploy Et
-
-```bash
-npm run deploy
-```
-
-Bu komut sunucunuzu Cloudflare Workers'a yükler. Çıktıda Worker URL'iniz görünür:
-```
-https://unfilteredhub-doh.HESABINIZ.workers.dev
-```
-
-### Adım 6: Test Et
-
-```bash
-# Sağlık kontrolü
-curl https://unfilteredhub-doh.HESABINIZ.workers.dev/health
-
-# DNS sorgusu
-curl "https://unfilteredhub-doh.HESABINIZ.workers.dev/dns-query?name=example.com&type=A"
-
-# Engellenen domain testi
-curl "https://unfilteredhub-doh.HESABINIZ.workers.dev/dns-query?name=ads.doubleclick.net&type=A"
-# Sonuç: Status 3 (NXDOMAIN) — engellendi
-```
-
-### Adım 7: Cihazlarınızı Yapılandırın
-
-#### iPhone / iPad / Mac
-1. Tarayıcıda Worker URL'inize gidin
-2. "Cihaz Ayarları" → "iPhone / iPad / Mac" sekmesine tıklayın
-3. Worker domain'inizi girin, "Profil Oluştur ve İndir" butonuna basın
-4. İndirilen `.mobileconfig` dosyasını açın
-5. Ayarlar → Genel → VPN ve Cihaz Yönetimi → Profili yükleyin
-
-#### Android
-1. Tarayıcıda `https://worker-adresiniz/android?domain=worker-adresiniz` adresine gidin
-2. Rehberdeki adımları takip edin
-3. Önerilen yöntem: **Intra** uygulamasını indirin, DoH URL'inizi girin
-4. Alternatif: **Nebulo** uygulaması
-
-#### Windows 11
-1. Ayarlar → Ağ ve İnternet → Wi-Fi (veya Ethernet)
-2. "DNS sunucusu ataması" → Düzenle
-3. Manuel → DNS-over-HTTPS → URL alanına:
-   ```
-   https://unfilteredhub-doh.HESABINIZ.workers.dev/dns-query
-   ```
-
-#### Chrome / Edge
-1. Ayarlar → Gizlilik ve Güvenlik → Güvenlik
-2. "Güvenli DNS kullan" → Açık
-3. "Özel" seçeneğini seçin
-4. URL girin:
-   ```
-   https://unfilteredhub-doh.HESABINIZ.workers.dev/dns-query
-   ```
-
-#### Firefox
-1. Ayarlar → Gizlilik ve Güvenlik
-2. "DNS over HTTPS" bölümü → "Özel"
-3. URL girin:
-   ```
-   https://unfilteredhub-doh.HESABINIZ.workers.dev/dns-query
-   ```
-
----
-
-## Endpoint Tablosu
-
-Sunucunuzdaki tüm endpoint'ler:
-
-| Endpoint | Yöntem | Auth | Açıklama |
-|----------|--------|------|----------|
-| `/` | GET | Yok | Ana sayfa (landing page), TR/EN destekli |
-| `/health` | GET | Yok | Sunucu durumu, aktif resolver listesi |
-| `/dns-query?name=X&type=A` | GET | Yok | DNS sorgusu (JSON format) |
-| `/dns-query?dns=BASE64` | GET | Yok | DNS sorgusu (wireformat, RFC 8484) |
-| `/dns-query` | POST | Yok | DNS sorgusu (binary wireformat) |
-| `/apple-profile?domain=X` | GET | Yok | iOS/macOS .mobileconfig profili indir |
-| `/android?domain=X` | GET | Yok | Android kurulum rehberi sayfası |
-| `/android-config?domain=X` | GET | Yok | Android JSON config + DNS Stamp indir |
-| `/admin/dashboard` | GET | Giriş ekranı | Admin panel (web UI) |
-| `/admin/stats` | GET | API Key | İstatistikler (JSON) |
-| `/admin/blocklist` | GET | API Key | Engel listesi görüntüle (sayfalı) |
-| `/admin/blocklist` | POST | API Key | Domain ekle `{"domains":["x.com"]}` |
-| `/admin/blocklist` | DELETE | API Key | Domain sil `{"domains":["x.com"]}` |
-
-**Auth yöntemi:** Admin API çağrılarında `X-API-Key` başlığı kullanılır. Güvenlik nedeniyle `?key=` sorgu parametresi reddedilir.
-
----
-
-## İsteğe Bağlı: KV Blocklist (Özel Engel Listesi)
-
-Gömülü 380+ domain'e ek olarak kendi engel listenizi oluşturabilirsiniz.
-
-### KV Namespace Oluşturma
-
-```bash
-npx wrangler kv namespace create BLOCKLIST
-```
-
-Dönen ID'yi `wrangler.toml`'a ekleyin:
-```toml
-[[kv_namespaces]]
-binding = "BLOCKLIST"
-id = "DONEN_ID"
-```
-
-Tekrar deploy edin:
-```bash
-npm run deploy
-```
-
-### Domain Ekleme (API ile)
-
-```bash
-curl -X POST "https://worker-adresiniz/admin/blocklist" \
-  -H "X-API-Key: ADMIN_KEY_INIZ" \
-  -H "Content-Type: application/json" \
-  -d '{"domains": ["reklam-sitesi.com", "izleyici.net"]}'
-```
-
-### Domain Silme
-
-```bash
-curl -X DELETE "https://worker-adresiniz/admin/blocklist" \
-  -H "X-API-Key: ADMIN_KEY_INIZ" \
-  -H "Content-Type: application/json" \
-  -d '{"domains": ["reklam-sitesi.com"]}'
-```
-
-### Dashboard'dan Yönetim
-
-`/admin/dashboard` adresini açıp anahtarınızı giriş ekranında girerek domain ekleyebilir veya silebilirsiniz.
-
----
-
-## Dosya Yapısı
-
-```
-unfilteredhub-doh/
-├── src/
-│   ├── index.ts            # Ana router — tüm endpoint yönlendirmesi
-│   ├── resolver.ts         # Multi-upstream DNS çözümleme + failover
-│   ├── blocker.ts          # DNS engelleme motoru
-│   ├── blocklist.ts        # Gömülü engel listesi (380+ domain)
-│   ├── cache.ts            # DNS yanıt önbelleği (Cache API)
-│   ├── stats.ts            # Sorgu istatistikleri (KV sayaçları)
-│   ├── admin.ts            # Admin API endpoint'leri
-│   ├── dashboard.ts        # Admin web paneli (HTML/CSS/JS)
-│   ├── landing.ts          # Herkese açık landing page
-│   ├── apple-profile.ts    # iOS/macOS .mobileconfig üretici
-│   └── android-profile.ts  # Android rehber + config + DNS Stamp
-├── wrangler.toml           # Cloudflare Workers yapılandırması
-├── package.json            # Proje bağımlılıkları
-├── tsconfig.json           # TypeScript ayarları
-└── .dev.vars               # Lokal geliştirme secret'ları (git'e eklenmez)
-```
-
----
-
-## Teknik Detaylar
-
-### Desteklenen DNS Protokolleri
-
-| Protokol | Format | Content-Type |
-|----------|--------|-------------|
-| JSON (RFC 8427) | `?name=example.com&type=A` | `application/dns-json` |
-| Wireformat GET (RFC 8484) | `?dns=BASE64URL` | `application/dns-message` |
-| Wireformat POST (RFC 8484) | Binary body | `application/dns-message` |
-
-### Yanıt Başlıkları
-
-Her DNS yanıtında şu özel başlıklar bulunur:
-
-| Başlık | Açıklama | Örnek |
-|--------|----------|-------|
-| `X-Resolver` | Yanıtı veren upstream sunucu | `Cloudflare`, `Google`, `Quad9` |
-| `X-Cache` | Önbellek durumu | `HIT` veya `MISS` |
-| `Access-Control-Allow-Origin` | CORS izni | `*` |
-
-### Tamponlanmış İstatistikler
-
-İstatistikler her sorguda bellekte kesin olarak artırılır ve KV yazma limitini korumak için en fazla 5 dakikada bir toplu halde yazılır. Kayıtlar 8 gün tutulur. Bir isolate tamponu yazılmadan kapanırsa küçük bir eksik sayım oluşabilir; örnekleme veya tahmini çarpan kullanılmaz.
-
-### DNS Stamp Formatı
-
-Android uygulamalar için üretilen DNS Stamp:
-```
-sdns://AgcAAAAAAAAAAAAQdGVzdC53b3JrZXJzLmRldgovZG5zLXF1ZXJ5
-```
-
-Format: `sdns://` + Base64url kodlanmış binary:
-- Byte 0: Protokol (0x02 = DoH)
-- Byte 1-8: Özellikler (DNSSEC + NoLog + NoFilter)
-- LP hostname: Worker domain'i
-- LP path: `/dns-query`
-
----
-
-## Güvenlik
-
-### Kimlik Doğrulama
-
-| Endpoint Grubu | Kimlik Doğrulama |
-|----------------|-----------------|
-| Genel (/, /health, /dns-query, profiller) | Yok — herkese açık |
-| Admin (/admin/*) | API Key zorunlu |
-
-Admin API anahtarı yalnızca `X-API-Key` başlığıyla gönderilir. `?key=` sorgu parametresi anahtarın erişim kayıtlarına sızmasını önlemek için reddedilir.
-
-### Öneriler
-
-1. **Güçlü ADMIN_KEY kullanın** — En az 32 karakter, rastgele:
-   ```bash
-   openssl rand -hex 32
-   ```
-
-2. **wrangler.toml'a production secret yazmayın** — `wrangler secret put ADMIN_KEY` kullanın
-
-3. **`.dev.vars` dosyasını commit etmeyin** — `.gitignore`'da olmalı
-
-4. **Cloudflare proxy'sini aktif tutun** — Özel domain kullanıyorsanız
-
----
-
-## Sık Sorulan Sorular
-
-**S: Ücretsiz mi?**
-C: Evet. Cloudflare Workers ücretsiz planı ile aylık ~1M istek. Çoğu bireysel kullanıcı için yeterli.
-
-**S: Hızımı etkiler mi?**
-C: Genellikle hızlandırır. Cloudflare'in küresel ağı sayesinde DNS çözümleme süresi azalır. Önbellek sayesinde tekrarlayan sorgular anında yanıtlanır.
-
-**S: ISP'im bunu engelleyebilir mi?**
-C: Teorik olarak, ISP Cloudflare Workers IP'lerini engelleyebilir. Ancak bu, milyonlarca web sitesini de engellemek anlamına gelir, bu yüzden pratikte olası değildir.
-
-**S: Birden fazla cihazda kullanabilir miyim?**
-C: Evet. Aynı Worker URL'ini tüm cihazlarınıza tanımlayabilirsiniz. Ücretsiz plan 10-20 cihaz için yeterlidir.
-
-**S: Yasal mı?**
-C: DNS şifreleme tamamen yasaldır. Kendi DNS sunucunuzu kullanmak herhangi bir yasayı ihlal etmez. Şifreleme bir gizlilik hakkıdır.
-
-**S: Cloudflare hesabım olmadan kullanabilir miyim?**
-C: Hayır. Sunucu Cloudflare Workers üzerinde çalıştığı için Cloudflare hesabı zorunludur. Hesap açmak ücretsizdir.
-
-**S: Başka birinin kurduğu sunucuyu kullanabilir miyim?**
-C: Teknik olarak evet, ancak bu durumda DNS sorgularınızı o kişi görebilir. Gizlilik için kendi sunucunuzu kurmanız önerilir.
-
-**S: Engel listesini nasıl güncellerim?**
-C: Gömülü liste projeyle birlikte güncellenir (yeni deploy gerekir). KV engel listesini Admin API veya Dashboard ile dinamik olarak güncelleyebilirsiniz.
-
-**S: DoH URL'm nedir?**
-C: Deploy ettikten sonra URL formatı: `https://unfilteredhub-doh.HESABINIZ.workers.dev/dns-query`
+Bu komut ağ bağlantısı kurmaz. Sonucu boş bir listeye göre hesaplar. Gerçek farkı görmek için yalnızca kendi HTTPS Worker adresinizi `--url https://dns.example` ile ekleyin. Araç bu aşamada `ADMIN_KEY` ortam değişkenini kullanır ve listeyi önizleme için Worker’a gönderir. Önizleme etkin listeyi değiştirmez. Uygulama, sürüm ve lisans koşulları [teknik kılavuzda](DOCS.md) açıklanır.
+
+## Sorun giderme
+
+| Belirti | Kontrol |
+| --- | --- |
+| HTTP 400, 413 veya 415 | Hedef alan adını, DNS ileti boyutunu ve ikili POST için `Content-Type` değerini denetleyin. |
+| HTTP 401 veya 403 | Anahtarı ve izin verilen yönetici IP listesini denetleyin. Anahtarı URL’ye eklemeyin. |
+| HTTP 409 | Güncel sürümü okuyup değişikliği yeniden önizleyin. Büyük liste küçülmelerini ayrıca inceleyin. |
+| HTTP 429 | `Retry-After` başlığındaki süreyi bekleyin. |
+| DNS için HTTP 502 | İzin verilen sağlayıcıları ve biçimi denetleyin. Aynı sorgu için beş saniyelik bekleme olabilir. |
+| Yönetimde HTTP 503 | Anahtarın etkinliğini ve işlemin gerektirdiği depolama bağlantılarını denetleyin. |
+| Reklam görünüyor | Sayfa ile reklam aynı alan adından geliyorsa DNS bunları ayrı ayrı seçemez. Ayrıca cihazın kayıtlı yanıt kullanıp kullanmadığına bakın. |
+
+DoH yalnızca DNS trafiğini şifreler. İnternet bağlantınızın çıkış IP’sini değiştirmez. Cloudflare ve kullanılan sağlayıcı sorguları işleyebilir. GET isteklerinde soru URL’de yer aldığından erişim günlüklerini ve ekran görüntülerini paylaşmadan önce gözden geçirin.
+
+[İç mimari ve API](DOCS.md) · [Güvenlik](SECURITY.md) · [Yayın kontrolleri](PRODUCTION_CHECKLIST.md)

@@ -41,7 +41,7 @@ UnfilteredHub, DNS gizliliğini şu şekilde korur:
 | Özellik | Açıklama |
 |---------|----------|
 | **HTTPS şifrelemesi** | Tüm DNS sorguları TLS üzerinden iletilir |
-| **Sıfır loglama** | DNS sorguları kalıcı olarak kaydedilmez |
+| **Kayıt kapsamı** | Uygulama sorgu geçmişi oluşturmuyor. Worker çağrı günlükleri ve izleri varsayılan olarak kapalı. Cloudflare hesap ayarlarını ve üst sağlayıcının politikasını ayrıca denetleyin. |
 | **Tamponlanmış istatistikler** | Yalnızca toplu sayaçlar tutulur; domain veya IP bazlı sorgu kaydı tutulmaz |
 | **Edge işleme** | Veriler Cloudflare edge'de işlenir, merkezi sunucuya gitmez |
 
@@ -66,13 +66,14 @@ UnfilteredHub, DNS gizliliğini şu şekilde korur:
 | `GET /health` | Yok (public) | — |
 | `GET /apple-profile` | Yok (public) | — |
 | `GET/POST /dns-query` | Yok (public) | — |
-| `/admin/*` | Gerekli | `X-API-Key` header |
+| `/admin/*` | Panelin boş HTML sayfası dışında gerekli | `X-API-Key` veya imzalı istek |
 
 #### Admin API Güvenliği
 
 - API key `ADMIN_KEY` secret olarak saklanır (Wrangler secrets)
 - Kod içinde hiçbir yerde hardcoded değildir
-- Her admin isteğinde header kontrolü yapılır
+- Panel anahtarı sayfa belleğinde kalır. Yenileme, çıkış ve 15 dakikalık hareketsizlik oturumu kapatır.
+- v3 HMAC, eski imzalarla uyumsuzdur. Gövde özeti, sorgu parametreleri ve tek kullanımlık değer imzalanır. Tekrar kontrolü Worker örneğiyle sınırlıdır. [Teknik sözleşme](DOCS.md).
 - Eşleşmeyen key → `401 Unauthorized`
 
 #### Girdi Doğrulama
@@ -95,10 +96,9 @@ UnfilteredHub, DNS gizliliğini şu şekilde korur:
 
 #### Cache Poisoning
 
-- Cache key'ler deterministik ve öngörülebilir (`domain/type` formatı)
-- Cloudflare, Google veya Quad9'dan alınan başarılı yanıtlar cache'lenebilir
-- TTL, upstream yanıtından alınır (min 60s, max 3600s)
-- Cache, Workers Cache API'de saklanır (dış erişim yok)
+- Anahtarda sağlayıcı seçimi, sorgu biçimi, ad, tür ve DNSSEC bayrakları ayrılır.
+- Geçici hatalar başarılı kayıt gibi saklanmaz. Sıfır TTL ve özel EDNS seçenekleri için paylaşılan önbellek kullanılmaz.
+- Üst sınırlar pozitif yanıtta 3.600, negatif yanıtta 300 saniyedir. Daha kısa geçerlilik süresi uzatılmaz.
 
 #### KV Veri Bütünlüğü
 
@@ -116,9 +116,7 @@ Dağıtım yaparken:
    openssl rand -hex 32
    ```
 
-2. **Cloudflare API token'larını minimum yetki ile oluşturun**
-   - Import scripti: Yalnızca `Workers KV Storage:Edit`
-   - Başka yetki vermeyin
+2. **İçe aktarma hedefini kontrol edin.** Betik çevrimdışı çalışabilir. Sunucuya önizleme veya yayın için yalnızca kendi HTTPS Worker adresinizi belirtin. Betik bu adrese yönetici anahtarı gönderir. Cloudflare API token'ı gerektirmez.
 
 3. **Özel domain kullanıyorsanız** Cloudflare proxy'sini aktif tutun (turuncu bulut)
 
@@ -169,7 +167,7 @@ UnfilteredHub protects DNS privacy through:
 | Feature | Description |
 |---------|-------------|
 | **HTTPS encryption** | All DNS queries transmitted over TLS |
-| **Zero logging** | DNS queries are not permanently recorded |
+| **Log scope** | No application query history. Invocation logs and traces are disabled in the supplied config. Review Cloudflare account settings and upstream policies separately. |
 | **Buffered statistics** | Only aggregate counters are kept; no per-domain or per-IP query logs exist |
 | **Edge processing** | Data processed at Cloudflare edge, no central server |
 
@@ -181,7 +179,7 @@ UnfilteredHub protects DNS privacy through:
 | `GET /health` | None (public) | — |
 | `GET /apple-profile` | None (public) | — |
 | `GET/POST /dns-query` | None (public) | — |
-| `/admin/*` | Required | `X-API-Key` header |
+| `/admin/*` | Required except the dashboard HTML shell | `X-API-Key` or signed request |
 
 #### Input Validation
 
@@ -202,8 +200,7 @@ When deploying:
    openssl rand -hex 32
    ```
 
-2. **Create Cloudflare API tokens with minimum permissions**
-   - Import script: Only `Workers KV Storage:Edit`
+2. **Verify the import destination.** The importer can run offline. Remote previews and publishing send the admin key to the supplied HTTPS Worker origin. Never supply a third-party URL. No Cloudflare API token is needed.
 
 3. **If using a custom domain**, keep Cloudflare proxy active (orange cloud)
 
@@ -219,7 +216,7 @@ When deploying:
 | Admin API unauthorized access | API key authentication |
 | Cache poisoning | Deterministic cache keys, trusted upstream only |
 | DDoS amplification | Cloudflare's built-in DDoS protection |
-| XSS in landing page | No user-generated content rendered |
+| UI input | Validated hostnames, escaped output and text-only rendering for admin data |
 | XML injection in profiles | XML entity escaping |
 | KV data tampering | Admin API key required for writes |
 

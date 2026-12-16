@@ -1,310 +1,151 @@
 <div align="center">
 
-<img src="assets/banner.svg" alt="UnfilteredHub — Cloudflare Workers uzerinde kendi DNS-over-HTTPS sunucun" width="100%">
+<img src="assets/banner.svg" alt="UnfilteredHub — Cloudflare Workers üzerinde kendi DNS-over-HTTPS sunucun" width="100%">
 
 <br>
 
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
 [![CI](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](tsconfig.json)
-[![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)](package.json)
+[![Node.js 22.19 or 24+](https://img.shields.io/badge/Node.js-22.19%20or%2024%2B-339933?logo=node.js&logoColor=white)](package.json)
 [![RFC 8484](https://img.shields.io/badge/RFC-8484-5865F2)](https://datatracker.ietf.org/doc/html/rfc8484)
 [![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-blue)](LICENSE)
 
 [English](README.md) · **Türkçe**
 
-[Hizli Baslangic](#hizli-baslangic) · [Ozellikler](#ozellikler) · [Ucretsiz Katman Butcesi](#cloudflare-ucretsiz-katman-butcesi) · [Guvenlik](#guvenlik-modeli) · [Mimari](#mimari) · [Dokumantasyon](#dokumantasyon)
+[Hızlı başlangıç](#hızlı-başlangıç) · [Özellikler](#özellikler) · [Bütçe](#cloudflare-ücretsiz-katman-bütçesi) · [Güvenlik](#güvenlik-modeli) · [Mimari](#mimari) · [Belgeler](#belgeler)
 
 </div>
 
 ---
 
-Cloudflare Workers uzerinde calisan, kendi kendine barindirabileceginiz bir DNS-over-HTTPS (DoH) proxy'si. DNS sorgularinizi sifreler, reklam ve izleyicileri engeller, DNS cozumlemesi uzerinde tam kontrol saglar.
 
-## Ne Yapar
+**UnfilteredHub 3.0.0**, Cloudflare Workers üzerinde çalışan kişisel bir DNS-over-HTTPS (DoH) vekilidir. Cihazınızı kurabilir, bir alanın neden engellendiğini inceleyebilir ve istisna tanımlamadan önce etkisini görebilirsiniz. Worker, yerleşik listeyle veritabanı olmadan da DNS hizmeti sunar.
 
-UnfilteredHub, cihazlariniz ile ust DNS saglayicilari arasinda bir katman olarak calisir. Cihazinizdan gelen her DNS sorgusu HTTPS uzerinden sizin Cloudflare Worker'iniza ulasir. Worker, sorguyu uc ust DNS saglayicisindan birine (Cloudflare, Google, Quad9) ileterek cozumler, reklam/izleyici engellemesi uygular, sonucu onbellege alir ve sifrelenmis olarak geri dondurur.
+## Hızlı başlangıç
 
-- RFC 8484 uzerinden DNS sorgularini kabul eder (JSON ve wireformat, GET ve POST)
-- Yaklasik 300 gomulu reklam/izleyici/zararli yazilim alan adini engeller, KV ile genisletilebilir
-- Cloudflare Cache API kullanarak yanitlari onbellege alir, ust DNS saglayicisinin TTL degerlerini dikkate alir
-- Adaptif gecikme puanlamasi ile en hizli ust DNS cozumleyiciyi secer
-- DNS kotuye kullanimina karsi koruma saglar (hiz sinirlandirma, DGA algilama, tehlikeli sorgu engelleme)
-- Cloudflare'in uctan uca aginda calisir (300'den fazla konum, ucretsiz katman)
-
-## Ne YAPMAZ
-
-- **Anonimlik saglamaz.** Worker'iniz kendi Cloudflare hesabinizda calisir. Cloudflare sorgularinizi gorebilir. Bu sistem, cihaziniz ile Worker arasindaki baglantiyi sifreleyerek ISS/ag duzeyinde DNS izlemeyi engeller.
-- **Bireysel sorgulari kaydetmez.** KV yapilandirilmissa gunluk toplu sayaclar (toplam, engellenen, onbellekten sunulan) saklanir. Alan adina veya IP adresine ozel sorgu kaydi tutulmaz.
-- **Icerik filtrelemez.** Engelleme listesi reklam, izleme ve zararli yazilim altyapisini hedefler. Web sitesi kategorilerini engellemez.
-- **VPN yerine gecmez.** DNS sifreleme, hangi alan adlarini arayip sorguladiginizi gizler. ISS'niz, DNS cozumlemesinden sonra baglandiginiz IP adreslerini hala gorebilir.
-- **Kesintisiz calisma garantisi vermez.** Cloudflare Workers'in kullanilabilirligine ve uc ust DNS cozumleyicisine baglidir.
-
-## Ozellikler
-
-| Kategori | Ozellik | Detaylar |
-|----------|---------|----------|
-| **DNS Proxy** | RFC 8484 DoH | JSON (`?name=&type=`) ve wireformat (`?dns=`, POST) |
-| **DNS Proxy** | Coklu ust DNS yedekleme | Cloudflare DNS, Google DNS, Quad9 — adaptif EMA puanlamasi |
-| **DNS Proxy** | DNSSEC gecisi | AD bayragi ust DNS saglayicisidan korunur; DO bayragi iletilir ve onbellek izole edilir |
-| **Engelleme** | Gomulu cekirdek engelleme listesi | ~300 alan adi (reklamlar, izleyiciler, zararli yazilimlar, kripto madencileri, telemetri) |
-| **Engelleme** | KV snapshot engelleme listesi | Tek anahtarlik snapshot, 5 dakikada bir bellege yuklenir — sorgu basina SIFIR KV okuma |
-| **Engelleme** | Allowlist (izin listesi) | `@alanadi` girdileri her zaman cozumlenir, ust alan engelli olsa bile |
-| **Engelleme** | Alt alan adi eslestirme | `example.com` listede ise `ads.example.com` da engellenir |
-| **Onbellek** | JSON **ve wireformat** | Hem `?name=` hem `?dns=`/POST yollari onbelleklenir (gercek DoH istemcileri wireformat kullanir) |
-| **Onbellek** | DNS transaction ID yeniden yazimi | Onbellekten donen wire yanitlar her istemcinin kendi sorgu ID'siyle damgalanir |
-| **Onbellek** | TTL ust DNS'ten | Pozitif: 60s-3600s; negatif (NXDOMAIN/NODATA): 30s-300s |
-| **Onbellek** | DNSSEC duyarli anahtarlar | `do` ve `cd` bayraklari onbellek anahtarinin parcasi, AD bayragi uyumsuzlugu onlenir |
-| **Kotuye Kullanim** | IP bazli hiz sinirlandirma | 200 sorgu/dk, **bellek ici** (sifir KV maliyeti), asimda 5 dakika engelleme |
-| **Kotuye Kullanim** | DGA algilama | Shannon entropisi + unlu harf sezgiseli (en soldaki etiket uzerinde) |
-| **Kotuye Kullanim** | Tehlikeli tur engelleme | ANY, CHAOS, buyuk TXT sorgusu RCODE=5 ile reddedilir |
-| **Istatistikler** | Tamponlanmis gunluk sayaclar | Bellekte kesin sayim, isolate basina en fazla 5 dakikada bir KV'ye yazilir |
-| **Arayuz** | Acilis sayfasi | Koyu tema, TR/EN, ozellik vitrinleri, canli etki widget'i |
-| **Arayuz** | Kurulum sihirbazi | 3 adimli rehber, QR kodu, cihaz algilama, baglanti testi |
-| **Arayuz** | Yonetim paneli | Giris, istatistik kartlari, 7 gunluk grafik, KV engelleme listesi CRUD |
-| **Arayuz** | Engelleme listesi goruntuleyici | Sayfalanmis, aranabilir, TXT/JSON olarak disari aktarma |
-| **Arayuz** | Seffaflik sayfasi | Herkese acik sistem durumu: cozumleyiciler, puanlar, politikalar, engelleme listesi boyutu |
-| **Arayuz** | /whoami tanilama | Hashli istemci kimigi, cozumleyici, onbellek, kotuye kullanim bayragi, ulke |
-| **Profiller** | Apple .mobileconfig | iOS/iPadOS/macOS icin tek dokunusla DoH kurulumu |
-| **Profiller** | Android rehberi + yapilandirma | DNS damgasi, uygulama yapilandirmalari (Intra, Nebulo), manuel talimatlar |
-| **Yonetim** | API anahtar dogrulamasi | X-API-Key basliği, sabit zamanli karsilastirma, istege bagli HMAC-SHA256 |
-| **Yonetim** | IP beyaz listesi | Istege bagli ADMIN_ALLOWED_IPS kisitlamasi |
-| **Yonetim** | Kaba kuvvet koruması | 5 dakikada 10 basarisiz giris denemesi IP engellemesini tetikler |
-
-## Hizli Baslangic
-
-**On Kosullar:** Node.js 22+, npm 10+ ve ucretsiz bir [Cloudflare hesabi](https://dash.cloudflare.com/sign-up).
+Node.js `^22.19.0 || >=24.0.0` ve npm 10 veya üstünü kullanın. Yerel kontroller için Cloudflare hesabı gerekmez.
 
 ```bash
-# 1. Klonla ve kur
 git clone https://github.com/hamzaciftci/unfiltered-hub.git
 cd unfiltered-hub
-npm ci
-
-# 2. Tip kontrolu, tum testler ve Worker dry-run build islemini calistir
+npm ci --ignore-scripts
 npm run check
+npx playwright install chromium
+npm run test:browser
+npm run dev
+```
 
-# 3. Cloudflare ile kimlik dogrulamasi yap
+`npm run check` sırasıyla TypeScript kontrolünü, Vitest testlerini, yayın yapmayan Worker derlemesini ve Miniflare entegrasyon testlerini çalıştırır. Tarayıcı testleri bu derlemeyi kullanır. Wrangler’ın gösterdiği adresi açın. `/health` uç noktası HTTP işleyicisini kontrol eder. `/whoami` sayfasından örnek bir DNS isteği gönderebilirsiniz. Geçerli bir yanıt yalnızca o isteği doğrular. Cihazın varsayılan DNS yolu doğrulanmamış kalır.
+
+### Cihaz bağlama
+
+HTTPS ile çalışan Worker’ınızda `/setup` sayfasını açın. Cihazınızı veya tarayıcınızı seçin, sunucu adını doğrulayın ve oluşturulan adresi inceleyin. Önce eski DNS ayarlarınızı not edin.
+
+- **Apple** · İmzasız `.mobileconfig` profilini yüklemeden önce kontrol edin. Önceki ayara dönmek için profili kaldırın.
+- **Android** · Intra gibi özel DoH adresi kabul eden bir uygulama kullanın. Android’in Özel DNS alanı DoT sunucusu bekler. Worker HTTPS sunar. JSON yapılandırması ve DNS Stamp aynı filtreli adresi belirtir.
+- **Tarayıcılar ve Windows** · Chrome, Edge veya Firefox’ta özel Güvenli DNS sağlayıcısı seçin. Bu ayar yalnızca ilgili tarayıcıyı kapsar.
+- **QR kodu** · Kod yalnızca HTTPS adresini içerir. Taratmak DNS ayarlarını değiştirmez.
+
+### Kendi Worker’ınızı yayımlama
+
+Hedef hesabı, [wrangler.toml](wrangler.toml) içindeki bağlantıları ve kalan kotaları doğrulayın. [Yayın kontrol listesini](PRODUCTION_CHECKLIST.md) inceleyin. Aşağıdaki komutları yalnızca o hesaba yayın yapacağınız zaman çalıştırın.
+
+```bash
 npx wrangler login
-
-# 4. Dagit
+npx wrangler whoami
 npm run deploy
 ```
 
-Worker URL'niz yazdirilacaktir:
+`dns.example.com` yerine size ait gerçek HTTPS alan adını kullanın. Örneğin `https://dns.example.com/dns-query?name=example.com&type=A` adresi, uyumlu sağlayıcı varsa DNS JSON yanıtı döndürür. GET isteğinde sorgu URL’de görünür. İstemciniz destekliyorsa ikili POST yöntemini tercih edin.
 
-```
-Published unfilteredhub-doh
-  https://unfilteredhub-doh.YOUR-ACCOUNT.workers.dev
-```
+## Özellikler
 
-Test edin:
+| Adres | İşlev |
+|---|---|
+| `/dns-query` | [RFC 8484](https://www.rfc-editor.org/rfc/rfc8484) ikili DNS sorgusu için GET `?dns=` veya POST `application/dns-message`, JSON sorgusu için GET `?name=&type=` |
+| `/setup` | Tek bir alan adından Apple profili, Android yapılandırması, DNS Stamp ve QR kodu üretimi |
+| `/whoami` | HTTP erişimi, örnek DNS yanıtı ve cihaz doğrulamasının sınırları. `?format=json` desteği |
+| `/blocklist` | Yerleşik alan adlarında arama, sayfalama, `/blocklist.txt` ve `/blocklist.json` dosyaları. Kişisel kurallar gizli kalır |
+| `/transparency` | Derleme bilgisi, sağlayıcı sırası, puanlar ve önbellek politikası. `?format=json` desteği |
+| `/admin/dashboard` | Oturum açma, UTC sayaçları, karar inceleme, kural yönetimi ve profil karşılaştırma |
+| `/api/impact` | Herkese açık sayaçlar varsayılan olarak kapalıdır. Kapalıysa veya veri yoksa `{"available":false}` döner |
+
+### Depolama ve kural yönetimi
+
+| Yapılandırma | Kullanılabilen işlevler |
+|---|---|
+| Ek bağlantı yok | Yerleşik filtre, bellek içi sınırlar, Cache API, DNS çözümleme, genel bilgiler ve kurulum |
+| `BLOCKLIST` KV | Kişisel izin ve engeller, bellekte tutulan liste, yaklaşık günlük istatistikler. Eski modda aynı anda tek kişi düzenleme yapmalı |
+| KV + `RULE_STORE` | Sürüm denetimi, yayın sırası, içe aktarma, profiller, zamanlama ve geri alma için SQLite Durable Object |
+| KV + `STATS_STORE` | Günlük sayaç paketlerinin tekrar sayılmasını önleyen ve KV yazmalarını koordine eden SQLite Durable Object |
+
+Mevcut kurulumda önce etkin listeyi yedekleyin ve migration etiketlerini inceleyin. [wrangler.toml](wrangler.toml) isteğe bağlı bağlantılarla SQLite geçişini birlikte örnekler. Eski listedeki kayıtlar kişisel kural olarak korunur. Kurulum için [USAGE.md](USAGE.md), API ve depolama modeli için [DOCS.md](DOCS.md) dosyasına bakın.
+
+1. **Kural denetimi** bölümüne `img.shop.example` gibi bir alan girin. Sunucu, DNS sağlayıcısına sorgu göndermeden eşleşen üst alanı, kaynağı ve önceliği gösterir.
+2. Gereken en dar alanda izni veya engeli önizleyin. Kural tüm alt alanları kapsar. Kişisel izinler önceliklidir. Ardından elle girilen engeller, odak saatleri, içe aktarılan kurallar ve yerleşik liste gelir. İzin verilen bir alan üst sağlayıcıda yine çözümlenemeyebilir.
+3. Önceki ve önerilen kararları karşılaştırıp onaylayın. Sürüm çakışırsa yenileyip tekrar önizleyin. `RULE_STORE` açıkken son değişikliği geri alabilirsiniz. Yayın sırası, KV yayılımı ve cihaz önbelleği görünür sonucu geciktirebilir.
+4. **Profiller ve odak** bölümünde Dengeli, Sıkı ve Özel profilleri aynı örneklerle karşılaştırın. Sıkı profil, Dengeli’ye altı alan ekler. Özel profilde yerleşik ve içe aktarılmış listeleri seçip ek engeller tanımlayabilirsiniz. `/dns-query` için tek profil etkindir. Profil değişince kişisel kurallar korunur.
+5. Odak saatleri varsayılan olarak kapalıdır. Saat dilimini, başlangıç günlerini, saatleri ve alanları seçin. Bitiş saati daha erkense aralık ertesi güne taşar. Kaydetmeden önce o andaki etkiyi önizleyin. Panel sıradaki geçişi gösterir ve 15 veya 60 dakika duraklatma sunar.
+
+### İçe aktarılan listeleri yenileme
+
+Kullanım izniniz olan yerel dosyalarla çevrimdışı önizleme yapın.
 
 ```bash
-curl 'https://unfilteredhub-doh.YOUR-ACCOUNT.workers.dev/dns-query?name=example.com&type=A'
+npm run import -- --hosts hosts.txt --adguard filter.txt
 ```
 
-**Istege bagli — genisletilmis engelleme listesi ve istatistikler icin KV'yi etkinlestirin:**
-
-```bash
-npx wrangler kv namespace create BLOCKLIST
-# Donen ID'yi wrangler.toml dosyasindaki [[kv_namespaces]] altina ekleyin
-npx wrangler secret put ADMIN_KEY
-# Guclu bir anahtar girin (en az 16 karakter — ornegin: openssl rand -hex 32).
-# Zayif/varsayilan anahtarlar (test-secret-123, changeme, password vb.)
-# runtime'da REDDEDILIR: gercek bir secret ayarlanana kadar admin API
-# kapali kalir. ADMIN_KEY'i asla wrangler.toml'a yazmayin.
-npx wrangler deploy
-```
-
-**Lokal gelistirme secret'lari:** `.dev.vars.example` dosyasini `.dev.vars`
-olarak kopyalayin ve `ADMIN_KEY` degerini doldurun. `.dev.vars` git'e
-commitlenmez; `wrangler dev` otomatik okur. Production'da her zaman
-`wrangler secret put ADMIN_KEY` kullanilir.
-
-## Cloudflare Ucretsiz Katman Butcesi
-
-Bu proje Workers ucretsiz katmanina sigacak sekilde tasarlanmistir:
-
-| Limit (ucretsiz katman) | Butce | Nasil korunuyor |
-|---|---|---|
-| Gunde 1.000 KV **yazma** | Sadece stats flush | Abuse/rate-limit: 0 yazma (bellek ici). Stats: tamponlu, isolate basina ≤1 yazma / 5 dk (en kotu ~288/gun). Admin islemleri: mutasyon basina 1 yazma. |
-| Gunde 100.000 KV **okuma** | Isolate basina 5 dk'da 1 okuma | Engelleme listesi tek snapshot anahtari olarak bellekte tutulur; DNS sorgulari KV'yi hic okumaz. |
-| Gunde 100.000 istek | — | Tipik kisisel DoH kullanimi gunde 5-20 bin sorgudur; Cache API tekrarlari emer. |
-| Istek basina 10 ms CPU | — | Sicak yol Set aramasi + baslik ayrisimidir. Snapshot ayristirma (~30 bin alan adi) 5 dakikada bir arka planda olur (stale-while-revalidate). Iceri aktarilan snapshot'i ~30 bin girdinin altinda tutun (import scriptindeki `MAX_DOMAINS`). |
-
-Ucretsiz katman icin bilincli odunler:
-- Hiz sinirlandirma **isolate basina** calisir: cok sayida PoP'a yayilan bir saldirgan limitin N katini alabilir. Yine de her isolate bagimsiz engeller; eski KV tabanli tasarim da ~60 sn eventual consistency nedeniyle pratikte daha siki degildi.
-- Istatistikler **eninde sonunda** yazilir: 5 dakikalik flush'tan once olen isolate o tamponu kaybeder (eksik sayim olabilir, fazla sayim asla).
-- Engelleme listesi degisiklikleri tum isolate'lara **5 dakika icinde** yayilir (snapshot TTL); admin istegini isleyen isolate aninda gunceller.
-
-## Guvenlik Modeli
-
-**Tehdit modeli:** Ag duzeyindeki gozlemcilerin (ISS'ler, halka acik Wi-Fi operatorleri) DNS sorgularini duz metin olarak gormesini engellemek.
-
-**Sifrelenen:**
-- Cihazdan Worker'a: HTTPS (Cloudflare ucunda TLS 1.3)
-- Worker'dan ust DNS saglayicisina: HTTPS (Cloudflare/Google/Quad9 DoH uç noktalari)
-
-**Sifrelenmeyen:**
-- Worker calisma baglamı — Cloudflare, sorgulari izolat icerisinde duz metin olarak isler
-- Cozumlenen alan adlarinin IP adresleri — DNS cozumlemesinden sonra aga gorunurdur
-
-**Kimlik dogrulama katmanlari (Admin API):**
-
-| Katman | Mekanizma | Amac |
-|--------|-----------|------|
-| 1 | Hiz sinirlandirma | IP basina 5 dakikada 10 basarisiz dogrulama, 10 dakikada toplam 100 istek |
-| 2 | IP beyaz listesi | Istege bagli `ADMIN_ALLOWED_IPS` ortam degiskeni |
-| 3 | API anahtari | `X-API-Key` basligi, sabit zamanli karsilastirma |
-| 4 | HMAC imzalari | Istege bagli `X-Timestamp` + `X-Signature`, 5 dakikalik tekrar saldirisi penceresi |
-
-Sorgu parametresi ile kimlik dogrulama (`?key=`) erisim kayitlarinda anahtar sizintisini onlemek icin acikca reddedilir.
-
-**KV arizasi davranisi:** Tum DNS-kritik yollar arizaya acik (fail-open) calisir. KV kullanilamazsa, hiz sinirlandirma ve genisletilmis engelleme listesi devre disi kalir ancak DNS cozumlemesi gomulu cekirdek engelleme listesi kullanilarak devam eder.
-
-## Kotuye Kullanim Korumasi
-
-`/dns-query` uç noktasi herkese aciktir. Uc katman kotuye kullanlma karsi koruma saglar:
-
-**Katman 1 — Tehlikeli sorgu engelleme.** ANY sorgulari (yukseltme vektoru), CHAOS sinifi sorgular (bilgi ifşası) ve buyuk TXT sorgulari (>2048 bayt) DNS RCODE=5 (REFUSED) ile reddedilir.
-
-**Katman 2 — DGA algilama.** Alan adi etiketleri bot tarafindan uretilmis oruntulere karsi kontrol edilir:
-- 25 karakterden uzun ve sifir unlu harf iceren etiketler
-- 10 karakterden uzun ve Shannon entropisi >3.5 olan etiketler
-
-DGA ile isaretlenen sorgular gecis verilir ancak `suspicious` (supheli) olarak isaretlenir. Ilk olusumda engellenmezler.
-
-**Katman 3 — IP bazli hiz sinirlandirma (bellek ici).** Isolate basina sayaclarla uygulanir:
-- 200 sorgu/dk kesin sinir — asimda 5 dakikalik IP engellemesi tetiklenir
-- 3 supheli sorgu/dk — asimda 5 dakikalik IP engellemesi tetiklenir
-
-Engellenen IP'ler `Retry-After` basligina sahip HTTP 429 yaniti alir.
-
-**Neden KV degil de bellek ici?** Ucretsiz katman gunde yalnizca 1.000 KV
-yazmaya izin verir — sorgu basina sayac bunu saatler icinde tuketir ve
-korumayi sessizce devre disi birakir. KV ayrica ~60 saniyelik nihai
-tutarlilikla calisir; dakika alti pencereleri zaten guvenilmez kilar.
-Bellek ici kovalar isolate icinde kesindir, maliyeti sifirdir ve bir
-istemci IP'si pratikte ayni PoP'a yonlendirilir. Bellek sinirlidir
-(isolate basina 10 bin IP, LRU tahliye).
-
-Tum kotuye kullanim yanitlari DNS REFUSED (RCODE=5) kullanir, NXDOMAIN degil. Boylece istemciler "sorgu reddedildi" ile "alan adi mevcut degil" arasindaki farki ayirt edebilir.
-
-## Seffaflik Felsefesi
-
-UnfilteredHub ic yapisini gizlemek yerine kullanicilara acar.
-
-- `/transparency` — Tum aktif cozumleyicileri, canli puanlarini, kotuye kullanim koruma esiklerini, onbellek politikasini ve engelleme listesi kaynaklarini gosteren herkese acik sayfa. Kimlik dogrulama gerektirmez.
-- `/blocklist` — Cekirdek engelleme listesindeki her alan adinin aranabilir, sayfalanmis gorunumu. TXT veya JSON olarak disa aktarilabilir.
-- `/whoami` — Hashli istemci kimligi (SHA-256, ilk 12 hex karakter — asla gercek IP degil), aktif cozumleyici, onbellek durumu, kotuye kullanim bayragi ve ulkeyi gosteren baglanti tanilama sayfasi.
-- `/api/impact` — Acilis sayfasi widget'i tarafindan kullanilan canli istatistik JSON'u (toplam sorgu, engellenen, onbellek orani, kotuye kullanim onlenen, ortalama gecikme). KV kapali oldugunda sayi uydurmak yerine `available: false` dondurur.
-- Her DNS yanitinda `X-Resolver`, `X-Resolver-Score`, `X-Cache`, `X-Abuse-Flag` basliklari bulunur.
-
-Admin API anahtarlari, IP beyaz listeleri ve KV dahili anahtarlari hicbir herkese acik uc noktadan ifsa edilmez.
+Bu komut boş listeyle karşılaştırma yapar, boyutları ve atlanan satırları bildirir. Mevcut kurulumla farkları görmek için kimlik doğrulamalı önizlemeyi kullanın. Yayın için lisans bilgileri, incelenmiş sürüm ve açık uygulama seçeneği gerekir. %25’ten fazla küçülme ayrıca onay ister. Yayın öncesinde [USAGE.md](USAGE.md) ve [DOCS.md](DOCS.md) dosyalarını inceleyin. KV’deki etkin listenin doğrudan üzerine yazmayın.
 
 ## Mimari
 
-```
-                         ┌─────────────────────────────────────────────┐
-                         │            Cloudflare Worker                │
-                         │                                             │
-  ┌────────┐   HTTPS     │  ┌─────────┐    ┌──────────┐               │
-  │ Cihaz  ├────────────►│  │  Router  ├───►│ Kotuye   │               │
-  └────────┘             │  │ index.ts │    │ Kull.    │               │
-                         │  └────┬────┘    └────┬─────┘               │
-                         │       │              │                      │
-                         │  ┌────▼────┐    ┌────▼─────┐               │
-                         │  │Engelleme│    │ Onbellek │               │
-                         │  │Kontrolu │    │ Arama    │               │
-                         │  └────┬────┘    └────┬─────┘               │
-                         │       │              │                      │
-                         │       │         ┌────▼──────────────┐      │
-                         │       │         │ Adaptif Cozumleyici│      │
-                         │       │         │ (EMA puanlamasi)  │      │
-                         │       │         └────┬──────────────┘      │
-                         │       │              │                      │
-                         └───────┼──────────────┼──────────────────────┘
-                                 │              │
-                      NXDOMAIN   │              │  HTTPS
-                   (engellendi)  │              │
-                                 │    ┌─────────▼─────────┐
-                                 │    │  Cloudflare DNS    │
-                                 │    │  Google DNS        │
-                                 │    │  Quad9             │
-                                 │    └───────────────────┘
-                                 │
-                    ┌────────────▼────────────┐
-                    │ Yanit akisi:            │
-                    │  1. Eng. listesi→NXDOMAIN│
-                    │  2. Onbellek → HIT      │
-                    │  3. Ust DNS → cozumle   │
-                    │  4. Onbellek yaz (arka) │
-                    │  5. Istatistik kaydi(ar)│
-                    └─────────────────────────┘
+```text
+Cihaz → HTTPS Worker → doğrulama → kötüye kullanım denetimi → alan kuralları
+    ├─ Engel → yerel NXDOMAIN
+    ├─ Önbellek isabeti → kalan TTL ile yanıt
+    └─ Önbellek ıskası → uyumlu sağlayıcı → doğrulama → yanıt ve uygun kayıtların önbelleğe alınması
+
+Yönetim → RuleStore → KV’de sürümlü liste → Worker belleğinde kurallar
+UTC sayaçları → isteğe bağlı StatsStore → KV → yönetici paneli
 ```
 
-**Kaynak kodu yapisi:**
+- **Sağlayıcılar** · Cloudflare ve Google bu uygulamada hem JSON hem ikili DNS destekler. Google JSON yolu `/resolve` şeklindedir. Quad9 yalnızca ikili sorgularda kullanılır. Uyarlanabilir sıralama gecikme ve hata geçmişini dikkate alır. `UPSTREAM` tercih sırasını belirler. `UPSTREAM_STRICT="true"` etkinse uyumlu sağlayıcıları açıkça tanımlayın. Liste boşsa veya biçimle uyumsuzsa yedek sağlayıcı kullanılmaz.
+- **Önbellek** · Kurallar önbellek erişiminden önce değerlendirilir. Olumlu kayıtların üst sınırı 3.600 saniyedir. Olumsuz kayıtlarda SOA bilgisi gerekir ve üst sınır 300 saniyedir. TTL ve HTTP yanıtının yaşı her iki süreyi de sıfıra indirebilir. SERVFAIL yanıtı DNS kaydı olarak önbellekten sunulmaz. Geçici arıza sırasında kısa bir bekleme, art arda sağlayıcı çağrılarını sınırlar.
+- **Protokol** · İkili yanıttaki işlem kimliği sorguyu yapan istemciye aittir. Önbellek anahtarları DO/CD bayraklarını ve sağlayıcı politikasını içerir. Özel EDNS seçenekleri ve OPT içeren yanıtlar ortak önbellekten tekrar kullanılmaz. `DNS_PRIVACY="true"` istemci alt ağı bilgisini kaldırır. DNSSEC doğrulaması üst sağlayıcıya bağlıdır.
+- **Yerel engeller** · Engellenen sorgu NXDOMAIN döndürür. `EXTENDED_ERRORS="true"` uyumlu EDNS istemcilerine kişisel kural metnini paylaşmadan EDE 15 veya 17 iletir.
 
-```
-src/
-├── index.ts           Yonlendirici, DNS isleyici orkestrasyonu
-├── resolver.ts        Adaptif EMA puanlamali coklu ust DNS cozumleyici
-├── blocker.ts         Alan adi eslestirme, NXDOMAIN yanit olusturucular
-├── blocklist.ts       Gomulu ~300 alan adili Set
-├── abuse.ts           Bellek ici hiz sinirlandirma, DGA algilama, tur engelleme
-├── cache.ts           Cache API okuma/yazma (JSON + wireformat, ID yeniden yazimi)
-├── dnsWire.ts         DNS wireformat ayristirma/olusturma yardimcilari
-├── stats.ts           Tamponlanmis KV sayaclari (5 dakikada bir flush)
-├── utils.ts           Paylasilan: escHtml, getClientIp, detectLang, DNS basliklari
-├── admin.ts           Admin API yonlendirmesi (istatistikler, engelleme listesi CRUD)
-├── adminAuth.ts       Kimlik dogrulama hatti (API anahtari, HMAC, IP beyaz listesi)
-├── rateLimiter.ts     Admin kaba kuvvet korumasi
-├── dashboard.ts       Yonetim paneli HTML/JS
-├── landing.ts         Etki widget'li acilis sayfasi
-├── impactWidget.ts    Canli istatistik widget'i (HTML/CSS/JS)
-├── whoami.ts          /whoami uc noktasi (JSON + HTML)
-├── transparency.ts    /transparency uc noktasi
-├── blocklistViewer.ts /blocklist sayfalanmis goruntuleyici
-├── setup.ts           QR kod kodlayicili kurulum sihirbazi
-├── apple-profile.ts   iOS/macOS .mobileconfig olusturucu
-└── android-profile.ts Android rehberi, DNS damgasi, JSON yapilandirmasi
-```
+| Kaynak dosyalar | Sorumluluk |
+|---|---|
+| `src/index.ts`, `dnsJson.ts`, `dnsWire.ts`, `resolver.ts`, `cache.ts` | İstekler, protokol kontrolleri, sağlayıcı seçimi ve önbellek süresi |
+| `blocklist.ts`, `blocker.ts`, `policy.ts`, `listImport.ts`, `ruleStore.ts` | Alan kuralları, liste biçimleri, odak, yayın ve geri alma |
+| `abuse.ts`, `admin.ts`, `adminAuth.ts`, `rateLimiter.ts` | DNS sınırları, API, yönetici erişimi ve istek sınırları |
+| `stats.ts`, `statsStore.ts`, `impactWidget.ts` | Günlük sayılar ve isteğe bağlı genel özet |
+| `ui*.ts`, `landing.ts`, `dashboard.ts`, `setup.ts`, `*-profile.ts` | Ortak ekranlar, yönetim, kurulum ve profiller |
+| `whoami.ts`, `transparency.ts`, `blocklistViewer.ts` | Tanılama ve genel politika bilgileri |
 
-## Sinirlamalar
+## Güvenlik modeli
 
-- **Cloudflare Workers ucretsiz katmani**: Gunde 100.000 istek, istek basina 10ms islemci suresi, gunde 1.000 KV yazma. Kisisel kullanim (bir hane) icin yeterlidir. Herkese acik cozumleyici olceginde calismak icin tasarlanmamistir. Her limitin nasil korundugu icin *Cloudflare Ucretsiz Katman Butcesi* bolumune bakin.
-- **KV yok = azalan ozellikler**: KV yapilandirilmadan genisletilmis engelleme listesi snapshot'i ve kalici istatistikler devre disi kalir. Hiz sinirlandirma (bellek ici), gomulu cekirdek engelleme listesi, onbellek ve ust DNS cozumlemesi yine de calisir.
-- **Hiz sinirlandirma isolate basinadir**: Bellek ici sayaclar tek isolate icinde kesindir ama kuresel paylasilmaz. Dagitik bir saldirgan dakikalik sinirin katlarini alabilir; her isolate yine de bagimsiz engeller.
-- **Android Private DNS sinirlamasi**: Android'in yerel Private DNS ozelligi DNS-over-TLS (DoT) kullanir ve Cloudflare Workers bunu sunamaz. Android kullanicilari uygulama duzeyinde DoH (Chrome, Firefox, Intra) veya kurulum sihirbaziyla rehbere basvurmalidir.
-- **Manuel onbellek temizleme uc noktasi yoktur**: Onbellekteki DNS kayitlari TTL uzerinden dogal olarak sona erer (pozitif 60s-3600s, negatif 30s-300s). Yeni engellenen alan adlari aninda engellenir (engelleme kontrolu onbellekten once yapilir); engeli kaldirilan alan adlari TTL bitene kadar onbellekten yanit alabilir.
-- **Istatistikler hafifce eksik sayabilir**: Sayaclar bellekte tamponlanir ve 5 dakikada bir yazilir; flush'tan once olen isolate tamponunu kaybeder. Bunun disinda sayimlar kesindir (ornekleme yok).
-- **Engelleme listesi yayilim gecikmesi**: Snapshot degisiklikleri tum isolate'lara 5 dakikalik TTL icinde ulasir.
+DoH, cihaz ile Worker ve Worker ile sağlayıcı arasındaki bağlantıları şifreler. Cloudflare ve seçilen üst sağlayıcı DNS verilerini işleyebilir. Bağlandığınız IP adresleri ağda görünür. DNS filtresi, aynı alan adından gelen reklamlarla asıl içeriği ayıramaz ve VPN işlevi görmez.
 
-## Uretim Kontrol Listesi
+- Uygulama tek tek sorgu geçmişi tutmadan toplu sayaçlar üretir. Repodaki yapılandırmada Worker günlükleri ve izleri kapalıdır. Hesap ayarlarını, ara sunucuları, üst sağlayıcı günlüklerini ve istemci geçmişini ayrıca değerlendirin. `PUBLIC_STATS="true"` yalnızca günlük toplamları herkese açmak istiyorsanız kullanılmalı.
+- Güçlü ve rastgele bir `ADMIN_KEY` değerini `npx wrangler secret put ADMIN_KEY` ile tanımlayın. Yerelde `.dev.vars.example` dosyasını Git’in yok saydığı `.dev.vars` dosyasına kopyalayın. Anahtarı URL’ye veya izlenen dosyaya koymayın. Anahtar eksikse, 16 karakterden kısaysa veya bilinen zayıf değerlerden biriyse yönetim kapalı kalır.
+- Panel anahtarı yalnızca sayfa belleğinde tutar ve `X-API-Key` başlığında gönderir. Yenilemede veya 15 dakika hareketsizlikte oturum kapanır. `ADMIN_ALLOWED_IPS` erişimi isteğe bağlı sınırlar. HMAC istemcileri [DOCS.md](DOCS.md) içindeki güncel zaman damgası, nonce ve gövdeye bağlı imza biçimini kullanmalıdır. Tekrar denetimleri Worker süreciyle sınırlıdır.
+- DNS sınırları her Worker sürecinin kendi belleğinde uygulanır. Tehlikeli sorgu türleri ve yüksek entropili adlar dâhil şüpheli etiketler denetlenir. Varsayılan sınır IP başına dakikada 200 sorgudur. Aşırı trafik veya tekrarlanan şüpheli sorgular beş dakikalık engel getirebilir. HTTP 429 yanıtında `Retry-After` bulunur. Yönetim okumaları, yazmaları ve başarısız girişler ayrı sınırlara tabidir.
 
-Asagidakilerin detayli incelemesi icin [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) dosyasina bakin:
+## Cloudflare ücretsiz katman bütçesi
 
-- Worker istek sinirlari ve islemci suresi tahmini
-- Her bilesen icin KV ariza davranisi (arizaya acik / arizaya kapali)
-- Soguk baslangic etkisi ve bellek kullanimi
-- Hiz siniri esik analizi
-- DGA yanlis pozitif riski degerlendirmesi
-- Onbellek gecersizlestirme uc durumlari
-- DNSSEC AD bayragi tutarliligi
+Ücretsiz planda [Workers sınırları](https://developers.cloudflare.com/workers/platform/limits/) günlük 100.000 istek ve istek başına 10 ms CPU, [KV sınırları](https://developers.cloudflare.com/kv/platform/limits/) günlük 100.000 okuma ve 1.000 yazmadır. İsteğe bağlı depolamayı açmadan önce [Durable Objects sınırlarını](https://developers.cloudflare.com/durable-objects/platform/limits/) ve hesabın kalan kapasitesini kontrol edin.
 
-## Dokumantasyon
+- Önbellek isabeti de bir Worker çağrısıdır. Her etkin süreç kuralları okuyabilir ve sayaçlarını yazabilir. Büyük listeler CPU ve bellek tüketimini artırır.
+- KV değişiklikleri [zamanla yayılır](https://developers.cloudflare.com/kv/concepts/how-kv-works/). Yerel liste beş dakikalık aralıkla yenilenir. Yayılım daha uzun sürebilir. Yenileme başarısız olursa bellekteki geçerli liste korunur. Yeni açılan bir Worker yalnızca yerleşik filtreye dönebilir.
+- İstatistikler yaklaşık değerlerdir. Kısa ömürlü süreçler yazılmamış sayaçları kaybedebilir. Yalnızca KV kullanıldığında eşzamanlı yazmalar çakışabilir. Günlük sayaçlar UTC’ye göre ayrılır ve sekiz gün tutulur. Açık oturumda görünür panel beş dakikada bir yenilenir. Arka plandaki sekmeler otomatik yenilemeyi durdurur.
 
-| Belge | Amac |
-|-------|------|
-| [README.md](README.md) | Bu README'nin Ingilizce surumu |
-| [USAGE.md](USAGE.md) | Cihaz kurulumu, endpoint'ler ve gunluk kullanim |
-| [DOCS.md](DOCS.md) | Protokol detaylari ve ic mimari |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Gelistirme akisi ve katki kurallari |
-| [SECURITY.md](SECURITY.md) | Guvenlik acigi bildirimi ve guvenlik politikasi |
-| [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) | Operasyon limitleri ve production incelemesi |
+## Belgeler
 
-Her push ve pull request'te tip kontrolu, 49 test, production Worker dry-run build ve production bagimlilik denetimi GitHub Actions ile otomatik calisir.
+[USAGE.md](USAGE.md) cihaz kurulumunu ve günlük işlemleri, [DOCS.md](DOCS.md) protokol ve API ayrıntılarını açıklar. Katkı, hata bildirimi veya yayın için [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) ve [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) dosyalarına bakın.
+
+[CI](.github/workflows/ci.yml) Node 22 ve 24 üzerinde çalışır. Tarayıcı senaryolarını Node 24 ile yürütür ve bağımlılıkları denetler.
 
 ## Lisans
 

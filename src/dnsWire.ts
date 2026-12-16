@@ -1,229 +1,304 @@
-/**
- * UnfilteredHub — DNS Wireformat Helpers
- * Centralized parsing/building utilities for RFC 1035 wire messages.
- *
- * Used by:
- *   - blocker.ts  → domain extraction for blocklist checks
- *   - abuse.ts    → QTYPE/QCLASS extraction for dangerous-query detection
- *   - cache.ts    → cache key parts, TTL extraction, transaction-ID rewrite
- *   - index.ts    → question parsing on the wire GET/POST paths
- */
-
-/* ── Constants ─────────────────────────────────────────── */
-
+/** DNS messages shared by GET, POST, local policy and Cache API. */
 export const DNS_HEADER_SIZE = 12;
-
-/** Resource record TYPE for EDNS OPT pseudo-record (RFC 6891) */
-const TYPE_OPT = 41;
-
-/* ── Types ─────────────────────────────────────────────── */
+export const MAX_DNS_BYTES = 65535;
+const OPT = 41;
+const ECS = 8;
 
 export interface WireQuestion {
-  /** Lowercased query name without trailing dot ("" for root) */
   qname: string;
   qtype: number;
   qclass: number;
-  /** Offset of the first byte after the question section */
   endOffset: number;
 }
 
-/* ── Header field readers ──────────────────────────────── */
-
-function u16(data: Uint8Array, offset: number): number {
-  return (data[offset] << 8) | data[offset + 1];
+export function validName(name: string): boolean {
+  if (name === '.') return true;
+  const bare = name.replace(/\.$/, '');
+  return bare.length <= 253 && bare.split('.').every(label => /^[a-z0-9_*-]{1,63}$/i.test(label));
 }
 
-/** RCODE from the low nibble of header byte 3. */
-export function getRcode(buffer: ArrayBuffer): number {
-  const data = new Uint8Array(buffer);
-  if (data.length < DNS_HEADER_SIZE) return -1;
-  return data[3] & 0x0f;
-}
-
-/** ANCOUNT from header bytes 6-7. */
-export function getAnswerCount(buffer: ArrayBuffer): number {
-  const data = new Uint8Array(buffer);
-  if (data.length < DNS_HEADER_SIZE) return 0;
-  return u16(data, 6);
-}
-
-/** CD (Checking Disabled) flag: header byte 3, bit 4. */
-export function parseCdFlag(buffer: ArrayBuffer): boolean {
-  const data = new Uint8Array(buffer);
-  if (data.length < DNS_HEADER_SIZE) return false;
-  return (data[3] & 0x10) !== 0;
-}
-
-/* ── Question parsing ──────────────────────────────────── */
-
-/**
- * Parse the first question of a DNS message.
- * Returns null on malformed input (bounds violations, compression
- * pointers inside the question name, oversized labels).
- */
 export function parseQuestion(buffer: ArrayBuffer): WireQuestion | null {
-  const data = new Uint8Array(buffer);
-  if (data.length < DNS_HEADER_SIZE + 5) return null; // header + root label + type + class
-  if (u16(data, 4) < 1) return null; // QDCOUNT
-
-  const labels: string[] = [];
+  const view = new DataView(buffer);
+  if (view.byteLength < 17 || view.byteLength > MAX_DNS_BYTES || view.getUint16(4) !== 1) return null;
   let offset = DNS_HEADER_SIZE;
-
-  while (offset < data.length) {
-    const len = data[offset];
-    if (len === 0) { offset++; break; }
-    // Compression pointers are invalid as the first name in a message
-    if ((len & 0xc0) === 0xc0) return null;
-    if (len > 63 || offset + 1 + len > data.length) return null;
-    labels.push(new TextDecoder().decode(data.slice(offset + 1, offset + 1 + len)));
-    offset += 1 + len;
+  const labels: string[] = [];
+  while (offset < view.byteLength) {
+    const len = view.getUint8(offset++);
+    if (len === 0) break;
+    if (len > 63 || offset + len > view.byteLength) return null;
+    const label = String.fromCharCode(...new Uint8Array(buffer, offset, len));
+    if (!/^[a-z0-9_*-]+$/i.test(label)) return null;
+    labels.push(label);
+    offset += len;
   }
-
-  if (offset + 4 > data.length) return null;
-
-  return {
-    qname: labels.join('.').toLowerCase(),
-    qtype: u16(data, offset),
-    qclass: u16(data, offset + 2),
-    endOffset: offset + 4,
-  };
+  if (offset + 4 > view.byteLength || offset - DNS_HEADER_SIZE > 255) return null;
+  const qtype = view.getUint16(offset);
+  const qclass = view.getUint16(offset + 2);
+  if (!qtype || !qclass || qtype === OPT) return null;
+  return { qname: labels.join('.').toLowerCase(), qtype, qclass, endOffset: offset + 4 };
 }
 
-/**
- * Parse domain name from a DNS wireformat query buffer.
- * Convenience wrapper around parseQuestion() for blocklist checks.
- */
 export function parseDomainFromWire(buffer: ArrayBuffer): string | null {
-  const q = parseQuestion(buffer);
-  return q && q.qname.length > 0 ? q.qname : null;
+  return parseQuestion(buffer)?.qname || null;
 }
 
-/**
- * Parse QTYPE and QCLASS from a DNS wireformat query.
- * Returns null if parsing fails.
- */
-export function parseQueryMeta(
-  buffer: ArrayBuffer,
-): { qtype: number; qclass: number; querySize: number } | null {
+export function parseQueryMeta(buffer: ArrayBuffer) {
   const q = parseQuestion(buffer);
+  return q && { qtype: q.qtype, qclass: q.qclass, querySize: buffer.byteLength };
+}
+
+export interface WireQuery extends WireQuestion {
+  buffer: ArrayBuffer;
+  edns: boolean;
+  dnssecOk: boolean;
+  cdFlag: boolean;
+  flags: number;
+  privateOptions: boolean;
+}
+
+// Validate the complete TLV sequence before copying anything. An ECS option
+// includes family, source/scope prefix widths and the truncated address.
+function readOptions(v: DataView, start: number, end: number, query: boolean) {
+  let ecs: { start: number; end: number } | undefined;
+  for (let p = start; p < end;) {
+    if (p + 4 > end) return null;
+    const code = v.getUint16(p);
+    const size = v.getUint16(p + 2);
+    const next = p + 4 + size;
+    if (next > end) return null;
+    if (code === ECS) {
+      if (size < 4 || ecs) return null;
+      const family = v.getUint16(p + 4);
+      const width = family === 1 ? 32 : family === 2 ? 128 : -1;
+      const prefix = v.getUint8(p + 6);
+      const scope = v.getUint8(p + 7);
+      if (prefix > width || scope > width || (query && scope !== 0)
+          || size !== 4 + Math.ceil(prefix / 8)) return null;
+      if (prefix % 8 && (v.getUint8(next - 1) & (255 >> (prefix % 8)))) return null;
+      ecs = { start: p, end: next };
+    }
+    p = next;
+  }
+  return { ecs };
+}
+
+export function parseWireQuery(input: ArrayBuffer, privacy = true): WireQuery | null {
+  const q = parseQuestion(input);
   if (!q) return null;
-  return { qtype: q.qtype, qclass: q.qclass, querySize: buffer.byteLength };
+  const v = new DataView(input);
+  const flags = v.getUint16(2);
+  // Standard query, only RD, AD and CD flags. Permit one optional EDNS0 OPT.
+  if ((flags & ~0x0130) || v.getUint32(6) !== 0 || v.getUint16(10) > 1) return null;
+  const edns = v.getUint16(10) === 1;
+  const p = q.endOffset;
+  let buffer = input;
+  let dnssecOk = false;
+  let privateOptions = false;
+  if (!edns) {
+    if (p !== input.byteLength) return null;
+  } else {
+    if (p + 11 > input.byteLength || v.getUint8(p) !== 0 || v.getUint16(p + 1) !== OPT
+        || v.getUint16(p + 5) !== 0 || p + 11 + v.getUint16(p + 9) !== input.byteLength) return null;
+    const options = readOptions(v, p + 11, input.byteLength, true);
+    if (!options) return null;
+    dnssecOk = !!(v.getUint16(p + 7) & 0x8000);
+    privateOptions = input.byteLength > p + 11 || !!(v.getUint16(p + 7) & 0x7fff);
+    if (privacy && options.ecs) {
+      const { start, end } = options.ecs;
+      buffer = new ArrayBuffer(input.byteLength - (end - start));
+      const dest = new Uint8Array(buffer);
+      dest.set(new Uint8Array(input, 0, start));
+      dest.set(new Uint8Array(input, end), start);
+      new DataView(buffer).setUint16(p + 9, buffer.byteLength - p - 11);
+    }
+  }
+  return { ...q, edns, dnssecOk, cdFlag: !!(flags & 16), flags, buffer, privateOptions };
 }
 
-/* ── Record walking ────────────────────────────────────── */
+/** Local answers copy only the single question. Never echo client options. */
+export function buildLocalWireResponse(query: ArrayBuffer, rcode: 3 | 5, ede?: 15 | 17): Response {
+  const parsed = parseWireQuery(query);
+  if (!parsed) return new Response('Invalid DNS query', { status: 400 });
+  const { endOffset, edns, dnssecOk, flags } = parsed;
+  const reply = new Uint8Array(endOffset + (edns ? 11 + (ede ? 6 : 0) : 0));
+  reply.set(new Uint8Array(query, 0, endOffset));
+  const v = new DataView(reply.buffer);
+  v.setUint16(2, 0x8080 | (flags & 0x0110) | rcode);
+  if (edns) {
+    const p = endOffset;
+    v.setUint16(p + 1, OPT);
+    v.setUint16(p + 3, 1232);
+    if (dnssecOk) v.setUint16(p + 7, 0x8000);
+    if (ede) {
+      v.setUint16(p + 9, 6);
+      v.setUint16(p + 11, 15); // RFC 8914 OPTION-CODE
+      v.setUint16(p + 13, 2);
+      v.setUint16(p + 15, ede);
+    }
+  }
+  return new Response(reply.buffer, { headers: {
+    'Content-Type': 'application/dns-message', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store',
+  } });
+}
 
-/**
- * Skip a (possibly compressed) name starting at `offset`.
- * Returns the offset after the name, or -1 on malformed input.
- */
-function skipName(data: Uint8Array, offset: number): number {
-  while (offset < data.length) {
-    const len = data[offset];
-    if (len === 0) return offset + 1;
-    if ((len & 0xc0) === 0xc0) return offset + 2; // compression pointer ends the name
-    if (len > 63 || offset + 1 + len > data.length) return -1;
-    offset += 1 + len;
+// Skip a DNS name and validate compressed references. Pointers can only
+// target earlier labels. Limit traversal even on pathological packets.
+function nameEnd(v: DataView, start: number, labels?: string[]): number {
+  let p = start;
+  let afterPointer = 0;
+  let limit = start;
+  let expanded = 1;
+  for (let i = 0; i < 160 && p < v.byteLength; i++) {
+    const n = v.getUint8(p++);
+    if (!n) return afterPointer || p;
+    if ((n & 192) === 192 && p < v.byteLength) {
+      const target = ((n & 63) << 8) | v.getUint8(p++);
+      if (target < 12 || target >= limit) return -1;
+      afterPointer ||= p;
+      limit = p = target;
+    } else {
+      if (n > 63 || p + n > v.byteLength || (expanded += n + 1) > 255) return -1;
+      if (labels) {
+        const label = String.fromCharCode(...new Uint8Array(v.buffer, p, n));
+        if (!/^[a-z0-9_*-]+$/i.test(label)) return -1;
+        labels.push(label.toLowerCase());
+      }
+      p += n;
+    }
   }
   return -1;
 }
 
-/**
- * EDNS DO (DNSSEC OK) flag from the OPT pseudo-record in the additional
- * section (RFC 6891 §6.1.3 — DO is the high bit of the 3rd TTL byte).
- * Returns false when there is no OPT record or the message is malformed.
- */
-export function parseEdnsDoFlag(buffer: ArrayBuffer): boolean {
-  const data = new Uint8Array(buffer);
-  const q = parseQuestion(buffer);
-  if (!q) return false;
-
-  const total = u16(data, 6) + u16(data, 8) + u16(data, 10); // AN + NS + AR
-  let offset = q.endOffset;
-
-  for (let i = 0; i < total; i++) {
-    offset = skipName(data, offset);
-    if (offset < 0 || offset + 10 > data.length) return false;
-
-    const type = u16(data, offset);
-    if (type === TYPE_OPT) {
-      // TTL bytes at offset+4..7 = [ext-rcode, version, DO|Z, Z]
-      return (data[offset + 6] & 0x80) !== 0;
-    }
-
-    const rdlen = u16(data, offset + 8);
-    offset += 10 + rdlen;
+/** Check the complete chain after parsing. RRsets need not be in alias order. */
+export function linkedAnswers(question: string, owners: Set<string>, aliases: Map<string, string>): boolean {
+  let name: string | undefined = question;
+  const visited = new Set<string>();
+  while (name !== undefined) {
+    if (visited.has(name)) return false;
+    visited.add(name);
+    owners.delete(name);
+    name = aliases.get(name);
   }
-
-  return false;
+  return owners.size === 0;
 }
 
-/**
- * Extract the minimum TTL across answer/authority/additional records
- * of a wireformat DNS response. OPT pseudo-records are skipped (their
- * TTL field holds EDNS flags, not a TTL).
- * Returns null when no real records are present or parsing fails.
- */
-export function extractMinTtlFromWire(buffer: ArrayBuffer): number | null {
-  const data = new Uint8Array(buffer);
-  const q = parseQuestion(buffer);
-  if (!q) return null;
-
-  const total = u16(data, 6) + u16(data, 8) + u16(data, 10);
-  let offset = q.endOffset;
-  let minTtl: number | null = null;
-
-  for (let i = 0; i < total; i++) {
-    offset = skipName(data, offset);
-    if (offset < 0 || offset + 10 > data.length) break;
-
-    const type = u16(data, offset);
-    const ttl =
-      ((data[offset + 4] << 24) |
-        (data[offset + 5] << 16) |
-        (data[offset + 6] << 8) |
-        data[offset + 7]) >>> 0;
-    const rdlen = u16(data, offset + 8);
-
-    if (type !== TYPE_OPT) {
-      minTtl = minTtl === null ? ttl : Math.min(minTtl, ttl);
-    }
-
-    offset += 10 + rdlen;
-  }
-
-  return minTtl;
+export interface AnswerLifetime {
+  negative: boolean;
+  minTtl: number;
+  soa?: number;
+  shareable: boolean;
 }
 
-/* ── Transaction ID handling ───────────────────────────── */
+export interface WireAnswer extends AnswerLifetime {
+  ttlOffsets: number[];
+  rcode: number;
+}
 
-/**
- * Copy a response and stamp it with the transaction ID of `requestBuffer`.
- * Cached wire responses MUST NOT be returned with the original requester's
- * ID — each client expects its own ID echoed back (bytes 0-1).
- */
-export function withRequestId(response: Uint8Array, requestBuffer: ArrayBuffer): Uint8Array {
-  const out = new Uint8Array(response); // copy
-  const req = new Uint8Array(requestBuffer);
-  if (out.length >= 2 && req.length >= 2) {
-    out[0] = req[0];
-    out[1] = req[1];
+/** Reject malformed frames and mismatched answers before reporting success. */
+export function inspectWireAnswer(buffer: ArrayBuffer, query: WireQuery, cached = false): WireAnswer | null {
+  const q = parseQuestion(buffer);
+  if (!q || q.qname !== query.qname || q.qclass !== query.qclass || q.qtype !== query.qtype) return null;
+  const v = new DataView(buffer);
+  if (!cached && v.getUint16(0) !== new DataView(query.buffer).getUint16(0)) return null;
+  if ((v.getUint16(2) & 0xfa40) !== 0x8000) return null; // QR, opcode, TC, reserved
+  const rcode = v.getUint8(3) & 15;
+  if (rcode !== 0 && rcode !== 3) return null;
+
+  const an = v.getUint16(6);
+  const ns = v.getUint16(8);
+  const count = an + ns + v.getUint16(10);
+  let p = q.endOffset;
+  let sawOpt = false;
+  let hasRequestedType = false;
+  let minTtl = Infinity;
+  let soa: number | undefined;
+  const ttlOffsets: number[] = [];
+  const owners = new Set<string>();
+  const aliases = new Map<string, string>();
+  for (let i = 0; i < count; i++) {
+    const owner = p;
+    const labels = i < an ? [] as string[] : undefined;
+    p = nameEnd(v, p, labels);
+    if (p < 0 || p + 10 > buffer.byteLength) return null;
+    const type = v.getUint16(p);
+    const size = v.getUint16(p + 8);
+    const start = p + 10;
+    const end = start + size;
+    if (!type || end > buffer.byteLength) return null;
+    if (type === OPT) {
+      if (!query.edns || sawOpt || i < an + ns || v.getUint8(owner) !== 0
+          || v.getUint16(p + 4) !== 0 || !readOptions(v, start, end, false)) return null;
+      sawOpt = true;
+    } else {
+      if (v.getUint16(p + 2) !== query.qclass) return null;
+      if (labels) {
+        const name = labels.join('.');
+        owners.add(name);
+        if (type === 5) {
+          const target: string[] = [];
+          if (nameEnd(v, start, target) !== end) return null;
+          const value = target.join('.');
+          if (aliases.has(name) && aliases.get(name) !== value) return null;
+          aliases.set(name, value);
+        }
+        if (type === query.qtype) hasRequestedType = true;
+        else if (![5, 39, 46].includes(type)) return null;
+      }
+      const ttl = v.getUint32(p + 4);
+      ttlOffsets.push(p + 4);
+      minTtl = Math.min(minTtl, ttl > 0x7fffffff ? 0 : ttl);
+      if ((type === 1 && size !== 4) || (type === 28 && size !== 16)) return null;
+      if ((type === 2 || type === 5 || type === 12) && nameEnd(v, start) !== end) return null;
+      if (type === 16) {
+        if (!size) return null;
+        for (let j = start; j < end;) {
+          j += 1 + v.getUint8(j);
+          if (j > end) return null;
+        }
+      }
+      if (type === 6) {
+        const mnameEnd = nameEnd(v, start);
+        if (mnameEnd < 0 || mnameEnd >= end || nameEnd(v, mnameEnd) !== end - 20) return null;
+        if (i >= an && i < an + ns) soa = Math.min(ttl, v.getUint32(end - 4));
+      }
+    }
+    p = end;
+  }
+  if (p !== buffer.byteLength || !linkedAnswers(query.qname, owners, aliases)) return null;
+  return {
+    rcode, ttlOffsets, minTtl, soa, negative: rcode === 3 || !hasRequestedType,
+    shareable: !sawOpt && !query.privateOptions,
+  };
+}
+
+export function ageWire(buffer: ArrayBuffer, info: WireAnswer, query: WireQuery, age: number): ArrayBuffer {
+  const out = buffer.slice(0);
+  const v = new DataView(out);
+  v.setUint16(0, new DataView(query.buffer).getUint16(0));
+  for (const offset of info.ttlOffsets) {
+    const raw = v.getUint32(offset);
+    const ttl = raw > 0x7fffffff ? 0 : raw;
+    const limit = info.negative ? info.soa ?? ttl : ttl;
+    v.setUint32(offset, Math.max(0, Math.min(ttl, limit) - age));
   }
   return out;
 }
 
-/* ── Base64url decoding (RFC 8484 GET ?dns=) ───────────── */
+export function encodeDnsParam(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let raw = '';
+  for (let p = 0; p < bytes.length; p += 8192) raw += String.fromCharCode(...bytes.subarray(p, p + 8192));
+  return btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
 
-/**
- * Decode the base64url `?dns=` parameter into a standalone ArrayBuffer.
- * Returns null on invalid input.
- */
-export function decodeDnsParam(dnsParam: string): ArrayBuffer | null {
+export function decodeDnsParam(value: string): ArrayBuffer | null {
+  if (value.length > 87380 || !/^[a-zA-Z0-9_-]+$/.test(value)) return null;
   try {
-    const raw = atob(dnsParam.replace(/-/g, '+').replace(/_/g, '/'));
-    const buf = new ArrayBuffer(raw.length);
-    const view = new Uint8Array(buf);
-    for (let i = 0; i < raw.length; i++) view[i] = raw.charCodeAt(i);
-    return buf;
+    const raw = atob(value.replace(/-/g, '+').replace(/_/g, '/'));
+    const out = new ArrayBuffer(raw.length);
+    const bytes = new Uint8Array(out);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return encodeDnsParam(out) === value ? out : null;
   } catch {
     return null;
   }

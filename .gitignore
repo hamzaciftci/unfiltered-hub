@@ -29,6 +29,11 @@ Thumbs.db
 
 # Coverage
 coverage/
+test-results/
+playwright-report/
+.dev.vars.*
+!.dev.vars.example
+.wrangler-local.toml
 
 # Artifacts
 NUL

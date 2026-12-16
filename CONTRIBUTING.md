@@ -153,7 +153,7 @@ Engelleme listesine katkıda bulunabilirsiniz:
 
 | Araç | Minimum Sürüm | Açıklama |
 |------|----------------|----------|
-| Node.js | 22.0+ | JavaScript runtime |
+| Node.js | 22.19+ veya 24+ | JavaScript runtime |
 | npm | 10.0+ | Paket yöneticisi |
 | Wrangler | 4.129+ | Cloudflare Workers CLI (devDependency olarak gelir) |
 | Git | 2.30+ | Versiyon kontrolü |
@@ -602,7 +602,7 @@ describe('isBlocked', () => {
 
 ### Katkı yapmak için Cloudflare hesabı gerekli mi?
 
-Hayır! `npm run dev` ile tüm özellikleri lokal olarak test edebilirsiniz. KV namespace gerektiren özellikler (admin, istatistik) için Cloudflare hesabı gerekir, ancak temel DNS işlevselliği hesap olmadan çalışır.
+Hayır. `npm run check` yerel Worker, KV ve SQLite testlerini de çalıştırır. `npm run dev` ile açılan geliştirme sunucusu DNS sorgularını seçilen gerçek sağlayıcılara iletebilir. Çevrimdışı testler için `npm run check` ve `npm run test:browser` kullanın.
 
 ### TypeScript deneyimim az, yine de katkıda bulunabilir miyim?
 
