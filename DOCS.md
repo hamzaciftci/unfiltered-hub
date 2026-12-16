@@ -2,7 +2,7 @@
 
 [DNS API](#dns-api) · [Admin API](#admin-api) · [Storage](#storage-and-publication) · [Türkçe](#teknik-kılavuz) · [User guide](USAGE.md) · [Deployment](PRODUCTION_CHECKLIST.md)
 
-This reference covers [the Worker on `main`](src/index.ts). Check the [v3.0.0 release notes](README.md#v300) when comparing an instance with a GitHub release.
+This reference covers [the Worker on `main`](src/index.ts). Check the [v3.0.0 release notes](CHANGELOG.md#v300) when comparing an instance with a GitHub release.
 
 ## DNS API
 
@@ -55,7 +55,7 @@ Look for `"status": "ok"` and `"service": "unfilteredhub-doh"` in the health res
 
 ## Admin API
 
-**Use the following routes only on your own Worker.** The public instance’s dashboard is reserved for its operator. `GET /admin/dashboard` always serves the sign-in page. To enable administration, follow the [admin dashboard steps](README.md#admin-dashboard). Authenticate API calls with `X-API-Key` or HMAC-SHA256. Never include the key in a URL. Missing or weak `ADMIN_KEY` configuration disables protected calls. See [security guidance](SECURITY.md) and [authentication tests](test/adminAuth.test.ts).
+**Use the following routes only on your own Worker.** The public instance’s dashboard is reserved for its operator. `GET /admin/dashboard` always serves the sign-in page. To enable administration, follow the [admin dashboard steps](README.en.md#admin-dashboard). Authenticate API calls with `X-API-Key` or HMAC-SHA256. Never include the key in a URL. Missing or weak `ADMIN_KEY` configuration disables protected calls. See [security guidance](SECURITY.md) and [authentication tests](test/adminAuth.test.ts).
 
 For HMAC, sign this UTF-8 string with `ADMIN_KEY`. Keep the exact query order and leading `?` when present. Hash the raw body bytes, or empty bytes for a bodyless request.
 
@@ -100,7 +100,7 @@ For example, send this JSON body to `POST /admin/rules/preview`. Substitute the 
 
 ## Teknik kılavuz
 
-Cihaz kurulumu ve günlük kullanım için [USAGE.md](USAGE.md), hesap ve dağıtım kontrolleri için [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) dosyasını okuyun. Bu belge `main` dalındaki kodu açıklar. [v3.0.0 sürüm notlarını](README.tr.md#v300) inceleyin. Genel sunucunun [durumunu](https://dns.unfilteredhub.workers.dev/health) ve [sağlayıcı ayarlarını](https://dns.unfilteredhub.workers.dev/transparency?lang=tr) DNS sorgusu göndermeden kontrol edebilirsiniz. [Örnek API çağrıları](#public-diagnostics) yalnızca son adımda `example.com` için sorgu gönderir.
+Cihaz kurulumu ve günlük kullanım için [USAGE.md](USAGE.md), hesap ve dağıtım kontrolleri için [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) dosyasını okuyun. Bu belge `main` dalındaki kodu açıklar. [v3.0.0 sürüm notlarını](CHANGELOG.md#sürüm-300) inceleyin. Genel sunucunun [durumunu](https://dns.unfilteredhub.workers.dev/health) ve [sağlayıcı ayarlarını](https://dns.unfilteredhub.workers.dev/transparency?lang=tr) DNS sorgusu göndermeden kontrol edebilirsiniz. [Örnek API çağrıları](#public-diagnostics) yalnızca son adımda `example.com` için sorgu gönderir.
 
 ## Yerel geliştirme
 
@@ -186,7 +186,7 @@ Sağlayıcı başına en çok üç saniye ve tüm denemeler için beş saniye ay
 
 ## Yönetim API’si
 
-Yönetim çağrılarını yalnızca kendi Worker’ınızda yapın. Genel sunucunun paneli yalnızca işletmeciye açıktır. `GET /admin/dashboard` her zaman giriş ekranını gösterir. Yönetimi etkinleştirmek için [README’deki adımları](README.tr.md#yönetim-paneli) izleyin. Panel kullanıcının anahtarını sayfa belleğinde tutar. `admin.ts` yönetim API çağrılarını `adminAuth.ts` ile doğrular. Örneklerdeki alan adları ve sürüm numaraları temsilidir.
+Yönetim çağrılarını yalnızca kendi Worker’ınızda yapın. Genel sunucunun paneli yalnızca işletmeciye açıktır. `GET /admin/dashboard` her zaman giriş ekranını gösterir. Yönetimi etkinleştirmek için [README’deki adımları](README.md#yönetim-paneli) izleyin. Panel kullanıcının anahtarını sayfa belleğinde tutar. `admin.ts` yönetim API çağrılarını `adminAuth.ts` ile doğrular. Örneklerdeki alan adları ve sürüm numaraları temsilidir.
 
 ### HMAC ve istek doğrulama
 

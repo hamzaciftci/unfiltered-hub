@@ -1,97 +1,115 @@
 <div align="center">
 
-<a href="https://dns.unfilteredhub.workers.dev/?lang=en"><img src="assets/banner.svg" alt="UnfilteredHub — Self-hosted DNS-over-HTTPS on Cloudflare Workers" width="100%"></a>
+<a href="https://dns.unfilteredhub.workers.dev/?lang=tr"><img src="assets/banner.svg" alt="UnfilteredHub — Cloudflare Workers üzerinde kendi DNS-over-HTTPS sunucun" width="100%"></a>
 
 <br>
 
 [![CI](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hamzaciftci/unfiltered-hub/actions/workflows/ci.yml)
-[![Production health](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdns.unfilteredhub.workers.dev%2Fhealth&query=%24.status&label=production&color=086251)](https://dns.unfilteredhub.workers.dev/health)
+[![Canlı hizmet durumu](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdns.unfilteredhub.workers.dev%2Fhealth&query=%24.status&label=production&color=086251)](https://dns.unfilteredhub.workers.dev/health)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](tsconfig.json)
-[![Package](https://img.shields.io/github/package-json/v/hamzaciftci/unfiltered-hub/main?label=package&color=172d33)](package.json)
+[![Paket](https://img.shields.io/github/package-json/v/hamzaciftci/unfiltered-hub/main?label=package&color=172d33)](package.json)
 [![GitHub Release](https://img.shields.io/github/v/release/hamzaciftci/unfiltered-hub?label=release&color=086251)](https://github.com/hamzaciftci/unfiltered-hub/releases/latest)
 [![MIT](https://img.shields.io/badge/license-MIT-086251)](LICENSE)
 
-**English** · [Türkçe](README.tr.md) · **[Live service](https://dns.unfilteredhub.workers.dev/?lang=en)** · [Set up a device](https://dns.unfilteredhub.workers.dev/setup?lang=en) · [DNS API](DOCS.md#dns-api)
+**Türkçe** · [English](README.en.md) · **[Canlı site](https://dns.unfilteredhub.workers.dev/?lang=tr)** · [Cihaz kurulumu](https://dns.unfilteredhub.workers.dev/setup?lang=tr) · [DNS API](DOCS.md#dns-yolu)
 
-[Try it](#try-the-live-service) · [Quick start](#quick-start) · [Other devices](#connect-a-device) · [Everyday use](#everyday-use) · [Run your own server](#run-your-own-server) · [Admin dashboard](#admin-dashboard)
+[Önce deneyin](#canlı-hizmeti-deneyin) · [Kurulum](#hızlı-başlangıç) · [Diğer cihazlar](#cihaz-bağlama) · [Kullanım](#günlük-kullanım) · [Kendi sunucunuz](#kendi-sunucunuzu-kurun) · [Yönetim paneli](#yönetim-paneli)
 
-[Features](#features) · [Architecture](#architecture) · [Tests](#tests) · [Deploy](#deployment) · [Security](#security-model) · [Docs](#documentation) · [CHANGELOG](#changelog)
+[Özellikler](#özellikler) · [Mimari](#mimari) · [Testler](#testler) · [Dağıtım](#dağıtım) · [Güvenlik](#güvenlik-modeli) · [Belgeler](#belgeler) · [CHANGELOG](#changelog)
 
 </div>
 
-# What does UnfilteredHub do?
+# UnfilteredHub ne işe yarar?
 
-**UnfilteredHub helps your browser make fewer connections to known advertising and tracking services.** You can use the public service without creating an account, downloading code or running a server.
+**UnfilteredHub, internette gezinirken bilinen reklam ve takip adreslerine yapılan bağlantıları azaltır.** Hazır hizmeti tarayıcınızda kullanmak için hesap açmanız, kod indirmeniz veya sunucu kurmanız gerekmez.
 
-Imagine opening a news article. Your browser might also try to load an ad from another company. First it needs the IP address of each server. The system that translates domain names into IP addresses is called **DNS**.
+Bir haber sitesi açtığınızı düşünün. Tarayıcınız hem haberi hem de başka bir şirketin sunduğu reklamı yüklemek isteyebilir. Bunun için önce her iki sunucunun IP adresini öğrenmesi gerekir. Alan adlarını IP adreslerine çeviren sisteme **DNS** denir.
 
-UnfilteredHub returns the address of the news site. If the ad server is on the blocklist, it withholds that address. You can read the article without loading that particular ad.
+UnfilteredHub, haber sitesinin adresini verir. Reklam sunucusu engel listesindeyse onun adresini vermez. Böylece haberi okuyabilir, ayrı bir sunucudan gelen o reklamın yüklenmesini önleyebilirsiniz.
 
-## What you gain
+## Size ne kazandırır?
 
-- **Fewer requests to trackers.** Blocking a listed domain before your browser connects can prevent some ads and tracking scripts from loading at all.
-- **Encrypted lookups.** Your browser or app sends domain names to UnfilteredHub over an encrypted HTTPS connection. This is called DNS over HTTPS (DoH).
-- **Control on your own server.** If an app stops working, you can see which rule got in the way and allow just the name it needs while keeping the rest of the filter in place.
+- **Daha az takip isteği.** Listedeki bir takip sunucusuna bağlantı kurulmadan önce isteği durdurur. Bu sayede bazı reklamlar ve izleme kodları hiç yüklenmez.
+- **Şifreli adres sorguları.** Tarayıcınız veya uygulamanız, alan adlarını UnfilteredHub’a HTTPS üzerinden şifreleyerek sorar. Bu yönteme DNS-over-HTTPS (DoH) denir.
+- **Kendi kurulumunuzda kontrol.** Bir uygulama çalışmazsa hangi kuralın engel olduğunu görebilir, tüm filtreyi kapatmadan yalnızca gereken adrese izin verebilirsiniz.
 
-Only DNS requests sent through this service are filtered. DNS cannot separate ads from content served by the same domain, so some ads, including YouTube video ads, may still appear. It does not hide your IP address.
+Filtre yalnızca bu hizmete gönderilen DNS sorgularına uygulanır. Reklam ve asıl içerik aynı alan adından geliyorsa ikisini ayıramaz. Örneğin YouTube’daki video reklamlarının tamamını engellemez. IP adresinizi gizlemez.
 
-## Try the live service
+## CHANGELOG
 
-Open these two links **without changing any settings**. Your browser will show a short text response in JSON format.
+| Sürüm | Durum veya tarih | Öne çıkan değişiklikler |
+|---|---|---|
+| [3.0.0](CHANGELOG.md#sürüm-300) | [Canlıda](https://dns.unfilteredhub.workers.dev/health) · 2026-12-16 | Kural değişikliklerini önizleyebilir, filtre profillerini karşılaştırabilir ve odak saatlerini planlayabilirsiniz. |
+| [2.0.0](CHANGELOG.md#sürüm-200) | 2026-07-07 | İkili DNS yanıtları için önbellek ve kişisel izin kuralları eklendi. KV’ye yazma sayısını azaltmak için sayaçlar toplu kaydedilmeye başladı. |
+| [1.0.0](CHANGELOG.md#sürüm-100) | 2026-02-15 | İlk sürümde alan adı filtreleme, uyarlanabilir DNS sağlayıcısı seçimi ve cihaz kurulum sihirbazı sunuldu. |
 
-| Try a lookup | How to read the result |
+### Henüz yayımlanmayan değişiklikler
+
+Bu değişiklikler `main` dalında, [v3.0.0](CHANGELOG.md#sürüm-300) sonrasında yapıldı. Hazır hizmet kullanıcılarının bir şey yapması gerekmez.
+
+- **Yönetim paneli rehberi.** Paneli etkinleştirme, oturum açma, bölümler, güvenli değişiklik akışı ve hata yanıtları [tek bölümde](#yönetim-paneli) anlatılıyor.
+- **Genel hizmette yönetim açıldı.** Panel yalnızca işletmeciye açık. Worker kodu ve DNS davranışı değişmedi.
+- **Türkçe ana sayfa.** GitHub artık bu Türkçe README’yi gösteriyor. İngilizce sürüm [README.en.md](README.en.md), tam sürüm geçmişi [CHANGELOG.md](CHANGELOG.md) dosyasında.
+
+[Tam sürüm geçmişi](CHANGELOG.md#türkçe) · [Yükseltmeden önce](CHANGELOG.md#yükseltmeden-önce) · [GitHub sürümleri](https://github.com/hamzaciftci/unfiltered-hub/releases) · [Yayın kontrol listesi](PRODUCTION_CHECKLIST.md)
+
+## Canlı hizmeti deneyin
+
+**Ayarlarınızı değiştirmeden** aşağıdaki iki bağlantıyı açın. Tarayıcıda kısa bir metin yanıtı (JSON) göreceksiniz.
+
+| Deneme | Yanıtı nasıl okursunuz? |
 |---|---|
-| [An ordinary domain · example.com](https://dns.unfilteredhub.workers.dev/dns-query?name=example.com&type=A) | `"Status":0` and IP addresses in `Answer` mean the name resolved. |
-| [A listed domain · ads.doubleclick.net](https://dns.unfilteredhub.workers.dev/dns-query?name=ads.doubleclick.net&type=A) | `"Status":3` together with `Blocked by UnfilteredHub` confirms a policy block. The link does not visit the ad server. |
+| [İzin verilen alan adı · example.com](https://dns.unfilteredhub.workers.dev/dns-query?name=example.com&type=A) | `"Status":0` ve `Answer` bölümündeki IP adresleri, sorgunun başarılı olduğunu gösterir. |
+| [Engellenen alan adı · ads.doubleclick.net](https://dns.unfilteredhub.workers.dev/dns-query?name=ads.doubleclick.net&type=A) | `"Status":3` ile birlikte `Blocked by UnfilteredHub` yazıyorsa adresi filtre engellemiştir. Bu bağlantı reklam sitesini açmaz. |
 
-These links send sample queries only. Follow the steps below to turn on filtering for everyday browsing.
+Bu bağlantılar yalnızca örnek sorgu gönderir. Filtreyi günlük kullanımda etkinleştirmek için aşağıdaki kurulumu yapın.
 
-## Quick start
+## Hızlı başlangıç
 
-**Start with one browser on your computer.** Your phone and other apps will keep their current settings. On the public service, the operator, Cloudflare and the upstream DNS provider can see the names you look up. [Review the privacy settings and providers](https://dns.unfilteredhub.workers.dev/transparency?lang=en) before you connect.
+**Bilgisayarda önce tek bir tarayıcıda deneyebilirsiniz.** Bu şekilde telefonunuzun ve diğer uygulamalarınızın ayarları değişmez. Hazır hizmeti seçerseniz işletmeci, Cloudflare ve DNS sağlayıcısı sorguladığınız alan adlarını görebilir. Önce [gizlilik ve sağlayıcı bilgilerini inceleyin](https://dns.unfilteredhub.workers.dev/transparency?lang=tr).
 
-**Copy this DNS address**
+**Kopyalayacağınız DNS adresi**
 
 ```text
 https://dns.unfilteredhub.workers.dev/dns-query
 ```
 
-1. In Chrome, open **Settings → Privacy and security → Security**. Make a note of your current DNS setting.
-2. Turn on **Use secure DNS** and choose a custom provider from the list.
-3. Paste the complete address above, starting with `https://` and ending in `/dns-query`. The homepage address ending in `?lang=en` will not work here.
-4. Open the [connection page](https://dns.unfilteredhub.workers.dev/whoami?lang=en) and select **Test connection**. See [how to read the results](#everyday-use) below.
+1. Chrome’da **Ayarlar → Gizlilik ve güvenlik → Güvenlik** bölümünü açın. Mevcut DNS ayarınızı not edin.
+2. **Güvenli DNS kullan** seçeneğini açın ve sağlayıcı listesinden özel sağlayıcıyı seçin.
+3. Yukarıdaki adresi `https://` ile başlayıp `/dns-query` ile bitecek şekilde yapıştırın. Ana sayfanın `?lang=tr` içeren adresi bu alanda kullanılmaz.
+4. [Bağlantı sayfasında](https://dns.unfilteredhub.workers.dev/whoami?lang=tr) **Bağlantıyı test et** düğmesine basın. [Sonuçları nasıl okuyacağınızı](#günlük-kullanım) aşağıda bulabilirsiniz.
 
-A managed device or parental controls can make this setting unavailable. [Chrome’s official guide](https://support.google.com/chrome/answer/10468685?co=GENIE.Platform%3DDesktop&hl=en)
+Ayar görünmüyorsa cihazınız bir kurum veya ebeveyn tarafından yönetiliyor olabilir. [Chrome’un resmi kılavuzu](https://support.google.com/chrome/answer/10468685?co=GENIE.Platform%3DDesktop&hl=tr)
 
-## Connect a device
+## Cihaz bağlama
 
-Open [device setup](https://dns.unfilteredhub.workers.dev/setup?lang=en), choose your device and select **Preview settings**. Leave the hostname as shown for the public service, or enter the hostname of your own server. Neither the preview nor scanning the QR code changes your settings automatically.
+[Cihaz kurulumunu açın](https://dns.unfilteredhub.workers.dev/setup?lang=tr), cihazınızı seçin ve **Ayarları önizle** düğmesine basın. Hazır hizmet için sunucu adını olduğu gibi bırakın. Kendi sunucunuzu kurduysanız onun alan adını girin. Önizleme ve QR kodu cihazın ayarlarını kendiliğinden değiştirmez.
 
-![Device setup with Android selected and the public Worker hostname](assets/setup-en.png)
+![Android seçiliyken canlı Worker adresini gösteren kurulum ekranı](assets/setup-tr.png)
 
-| Device or browser | How to connect |
+| Cihaz veya tarayıcı | Nasıl kurulur? |
 |---|---|
-| **Android** | In a DoH app such as Intra, select a custom server, paste the full DNS address and enable it. Android’s system **Private DNS** field expects a DoT hostname and cannot use this HTTPS URL. The JSON export and DNS Stamp use the same filtered address. |
-| **iPhone and iPad** | Download the Apple profile from the setup page. In **Settings → Profile Downloaded**, review the destination. The profile is unsigned and changes DNS across networks. Install it only if you trust the server. [Apple’s instructions](https://support.apple.com/en-us/102400) |
-| **Mac** | Download the Apple profile and make the same checks in **System Settings → Device Management** before installing. |
-| **Edge and Firefox** | Search Edge settings for **Secure DNS**. In Firefox, open **Privacy & Security → DNS over HTTPS**. Choose a custom provider and enter the full DNS address. These settings affect only the selected browser, including on Windows. |
+| **Android** | Intra gibi özel DoH adresi kabul eden bir uygulamada özel sunucuyu seçin. Tam DNS adresini yapıştırıp etkinleştirin. Android’in **Özel DNS** alanı DoT sunucu adı bekler ve bu HTTPS adresini kabul etmez. JSON ve DNS Stamp seçenekleri aynı filtreli adresi kullanır. |
+| **iPhone ve iPad** | Kurulum ekranından Apple profilini indirin. **Ayarlar → İndirilen Profil** bölümünde sunucu adını kontrol edin. Profil imzasızdır ve tüm ağlarda DNS ayarını değiştirir. Yalnızca güveniyorsanız yükleyin. [Apple’ın yönergeleri](https://support.apple.com/en-us/102400) |
+| **Mac** | Apple profilini indirin. **Sistem Ayarları → Aygıt Yönetimi** bölümünde aynı kontrolleri yaparak yükleyin. |
+| **Edge ve Firefox** | Edge ayarlarında **Güvenli DNS** ifadesini arayın. Firefox’ta **Gizlilik ve Güvenlik → HTTPS üzerinden DNS** bölümünü açın. Özel sağlayıcıyı seçip tam DNS adresini girin. Windows’ta da bu yöntem yalnızca seçtiğiniz tarayıcıyı etkiler. |
 
-## Everyday use
+## Günlük kullanım
 
-You can close the UnfilteredHub page after setup. Browse as usual. To check a domain, [search or download the built-in list](https://dns.unfilteredhub.workers.dev/blocklist?lang=en).
+Kurulumdan sonra UnfilteredHub sayfasını açık tutmanız gerekmez. Tarayıcınızı her zamanki gibi kullanın. [Yerleşik listede](https://dns.unfilteredhub.workers.dev/blocklist?lang=tr) bir alan adını arayabilir veya listeyi indirebilirsiniz.
 
-- **Read the test results.** “Reached · HTTP 200” means the page contacted the server. “Valid A record” means it received an address for `example.com`. “Device DNS path” may still say “Unverified” because the page cannot inspect DNS settings in other apps.
-- **If a site stops working**, switch back to your previous DNS provider and try the site again. Everyone on the public service shares the same filter. For personal exceptions, [run your own server](#run-your-own-server).
-- **To stop filtering**, restore your previous provider in the browser, disable the DoH app on Android or remove the UnfilteredHub profile on your Apple device. [Troubleshooting guide](USAGE.md#troubleshooting)
+- **Test sonucu.** “Erişildi · HTTP 200” sunucuya ulaşıldığını, “Geçerli A kaydı” ise `example.com` için adres alındığını gösterir. Sayfa diğer uygulamaların DNS ayarlarını göremediği için “Cihazın DNS yolu” alanında “Doğrulanamadı” yazabilir.
+- **Bir site açılmıyorsa** önceki DNS sağlayıcınıza dönüp aynı siteyi tekrar deneyin. Hazır hizmette herkes aynı filtreyi kullanır. Size özel istisnalar için [kendi sunucunuzu kurabilirsiniz](#kendi-sunucunuzu-kurun).
+- **Kullanmayı bırakmak için** tarayıcıda önceki sağlayıcınızı geri seçin, Android’de DoH uygulamasını devre dışı bırakın veya Apple cihazınızda UnfilteredHub profilini kaldırın. [Sorun giderme rehberi](USAGE.md#sorun-giderme)
 
-## Run your own server
+## Kendi sunucunuzu kurun
 
-Only the operator can sign in to the public service’s dashboard, and its rules apply to every user. To create your own allowlist or schedule focus hours, run the project in your own Cloudflare account. Devices using the same server address share one active profile.
+Hazır hizmetin yönetim paneli yalnızca işletmeciye açıktır ve kuralları tüm kullanıcılar için ortaktır. Kendi izin listenizi oluşturmak veya odak saatleri belirlemek istiyorsanız projeyi kendi Cloudflare hesabınızda çalıştırın. Tüm cihazlarınız aynı sunucu adresini kullanıyorsa etkin profil ortaktır.
 
-### Start locally
+### Önce bilgisayarınızda çalıştırın
 
-Use Node.js `^22.19.0 || >=24.0.0` and npm 10 or later. The local checks do not need a Cloudflare account.
+Node.js `^22.19.0 || >=24.0.0` ve npm 10 veya üstünü kullanın. Yerel kontroller için Cloudflare hesabı gerekmez.
 
 ```bash
 git clone https://github.com/hamzaciftci/unfiltered-hub.git
@@ -100,175 +118,175 @@ npm ci --ignore-scripts
 npm run dev
 ```
 
-Open the URL printed by Wrangler. Check `/health` for `"status": "ok"` and `"service": "unfilteredhub-doh"`. This tests the HTTP handler without contacting a DNS provider. Use `/whoami` to send an example query. A valid answer verifies that request alone. The device may still use another resolver for everyday traffic.
+Wrangler’ın gösterdiği adresi açın. `/health` yanıtında `"status": "ok"` ve `"service": "unfilteredhub-doh"` değerlerini arayın. Bu kontrol DNS sağlayıcısına bağlanmadan HTTP işleyicisini sınar. `/whoami` üzerinden örnek bir sorgu gönderin. Geçerli yanıt yalnızca o sorguyu doğrular. Cihazınız günlük kullanımda başka bir DNS sunucusuna bağlanıyor olabilir.
 
-### Use your own rules
+### Kendi kurallarınızı kullanın
 
-1. [Deploy the project](#deployment) to your Cloudflare account. Built-in filtering works without a database. To save personal rules, [configure storage](#storage-and-rule-management) and [turn on the admin dashboard](#turn-on-the-dashboard).
-2. Open `/admin/dashboard?lang=en` on your server. In **Rule check**, enter `ads.doubleclick.net` and select **Explain decision**. The dashboard shows which parent domain matched without sending a DNS query to a provider.
-3. If you need an exception, preview an allow rule for the narrowest useful subdomain. Compare the old and new decisions before saving. Replace the public address in your device settings with your own Worker address.
+1. [Dağıtım adımlarıyla](#dağıtım) projeyi kendi Cloudflare hesabınızda yayımlayın. Yerleşik filtre için veritabanı gerekmez. Kişisel kuralları kaydetmek için [depolama bağlantılarını](#depolama-ve-kural-yönetimi) yapılandırın ve [yönetim panelini etkinleştirin](#paneli-etkinleştirin).
+2. Kendi sunucunuzda `/admin/dashboard?lang=tr` adresini açın. **Kural denetimi** bölümüne `ads.doubleclick.net` yazıp **Kararı göster** düğmesine basın. Panel, DNS sağlayıcısına sorgu göndermeden hangi üst alanın eşleştiğini gösterir.
+3. Bir istisna gerekiyorsa yalnızca gereken alt alan için izni önizleyin. Önceki ve yeni kararı karşılaştırıp kaydedin. Cihaz kurulumundaki hazır adresi kendi Worker adresinizle değiştirin.
 
-![The rule inspector traces an ad subdomain to a built-in block on its parent domain](assets/rule-en.png)
+![Kural denetimi, alt alanı engelleyen üst alanı ve yerleşik listeyi gösteriyor](assets/rule-tr.png)
 
-The [live website](https://dns.unfilteredhub.workers.dev/?lang=en) and DNS service run on the same Cloudflare Worker. This repository contains the [homepage](src/landing.ts), [shared layout](src/ui.ts) and [request routing](src/index.ts). Compare the [v3.0.0 release of 16 December 2026](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v3.0.0) with the [running service](https://dns.unfilteredhub.workers.dev/health) and [package](package.json).
+[Canlı sayfa](https://dns.unfilteredhub.workers.dev/?lang=tr) ve DNS hizmeti aynı Cloudflare Worker üzerinde çalışır. [Ana sayfa](src/landing.ts), [ortak tasarım](src/ui.ts) ve [sayfaları yönlendiren kod](src/index.ts) bu depodadır. [16 Aralık 2026’da yayımlanan v3.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v3.0.0) sürümünü [canlı sunucuyla](https://dns.unfilteredhub.workers.dev/health) ve [paketle](package.json) karşılaştırabilirsiniz.
 
-## Admin dashboard
+## Yönetim paneli
 
-The dashboard lets you watch daily counters, see why a domain was blocked, add personal allow and block rules, and manage profiles and focus hours. Only the operator can sign in to the public service’s dashboard. For your own rules, [run your own server](#run-your-own-server) and follow these steps on your own Worker address. Never type your own key into the sign-in page of a server you do not control.
+Panelde günlük sayaçları izler, bir alan adının neden engellendiğini görür, kişisel izin ve engel ekler, profilleri ve odak saatlerini yönetirsiniz. Hazır hizmetin paneli yalnızca işletmeciye açıktır. Kendi kurallarınız için [kendi sunucunuzu kurun](#kendi-sunucunuzu-kurun) ve aşağıdaki adımları kendi Worker adresinizde uygulayın. Kendi anahtarınızı başka birinin sunucusundaki giriş ekranına yazmayın.
 
-### Turn on the dashboard
+### Paneli etkinleştirin
 
-The dashboard stays off until you define a secret named `ADMIN_KEY`. The sign-in page still loads, but admin requests return HTTP 503.
+`ADMIN_KEY` adlı bir Secret tanımlanana kadar panel kapalıdır. Giriş ekranı görünse de yönetim istekleri HTTP 503 döndürür.
 
-1. Generate a random value in your password manager. 64 hexadecimal characters (32 bytes) are recommended. The Worker rejects values shorter than 16 characters and known weak values.
-2. In the Cloudflare dashboard, open **Workers & Pages → your Worker → Settings → Variables and Secrets → Add**. Choose type **Secret** and name `ADMIN_KEY`. Paste the value and select **Deploy**. On the command line, `npx wrangler secret put ADMIN_KEY` does the same.
-3. Open `https://<your-worker>/admin/stats` without sending a key. **401** means the dashboard is on. **503** means the key is missing or too weak.
+1. Parola yöneticinizde rastgele bir değer üretin. 64 onaltılık karakter (32 bayt) önerilir. Uygulama 16 karakterden kısa ve bilinen zayıf değerleri reddeder.
+2. Cloudflare panelinde **Workers & Pages → Worker’ınız → Settings → Variables and Secrets → Add** yolunu izleyin. Türü **Secret**, adı `ADMIN_KEY` olarak seçin. Değeri yapıştırıp **Deploy** düğmesine basın. Komut satırında `npx wrangler secret put ADMIN_KEY` aynı işi yapar.
+3. Anahtar göndermeden `https://<worker-adresiniz>/admin/stats` adresini açın. **401** yanıtı panelin açıldığını gösterir. **503** görürseniz anahtar eksik veya zayıftır.
 
-Adding a secret publishes a new Worker version without changing the code. DNS queries keep working. Cloudflare stores the key encrypted. Never put it in the repository, `wrangler.toml` or a URL.
+Secret eklemek kodu değiştirmeden yeni bir Worker sürümü yayımlar. DNS sorguları kesilmez. Anahtar Cloudflare’da şifreli saklanır. Repoya, `wrangler.toml` dosyasına veya bir URL’ye yazmayın.
 
-### Sign in
+### Oturum açın
 
-Open `https://<your-worker>/admin/dashboard?lang=en`. Paste the key into **Admin key** and select **Sign in**. The key stays in page memory only and travels in the `X-API-Key` header of each request. Refreshing the page, 15 minutes of inactivity or **Sign out** clears it. Use the dashboard’s **Refresh** button instead of reloading the browser tab.
+`https://<worker-adresiniz>/admin/dashboard?lang=tr` adresini açın. Anahtarı **Yönetici anahtarı** alanına yapıştırıp **Oturum aç** düğmesine basın. Anahtar yalnızca sayfanın belleğinde kalır ve her istekte `X-API-Key` başlığıyla gönderilir. Sayfayı yenilediğinizde, 15 dakika işlem yapmadığınızda veya **Çıkış** düğmesine bastığınızda silinir. Verileri güncellemek için tarayıcıyı yenilemek yerine paneldeki **Yenile** düğmesini kullanın.
 
-### Sections
+### Bölümler
 
-| Section | What it does | Example |
+| Bölüm | Ne işe yarar? | Örnek |
 |---|---|---|
-| **Overview** | Shows today’s UTC totals, the last 7 days and the KV status. Totals cover queries, blocks, cache hits and error rate. | Counts are estimates and can lag by a few minutes because they are written in batches. |
-| **Rule check** | Explains why a domain is blocked or allowed without sending a DNS query. Personal allow and block previews also live here. | `ads.doubleclick.net` → Blocked · Built-in list · `doubleclick.net` |
-| **Lists** | Pages through personal blocks, personal allows and imported domains. | A row’s **Remove** or **Allow** button fills in the preview form. |
-| **Profiles & focus** | Compares the Balanced, Strict and Custom profiles on sample domains and schedules focus hours. | The Strict profile blocks `criteo.com`. |
+| **Özet** | Bugünkü UTC toplamlarını, son 7 günü ve KV durumunu gösterir. Toplamlar sorgu, engel, önbellek isabeti ve hata oranını kapsar. | Sayaçlar yaklaşıktır. Toplu yazıldıkları için birkaç dakika gecikebilir. |
+| **Kural denetimi** | Bir alan adının neden engellendiğini veya izinli olduğunu DNS sorgusu göndermeden açıklar. Kişisel izin ve engel önizlemesi de bu bölümdedir. | `ads.doubleclick.net` → Engelli · Yerleşik liste · `doubleclick.net` |
+| **Listeler** | Kişisel engelleri, kişisel izinleri ve içe aktarılan alanları sayfa sayfa gösterir. | Satırdaki **Kaldır** veya **İzin ver** düğmesi önizleme formunu doldurur. |
+| **Profiller ve odak** | Dengeli, Sıkı ve Özel profilleri örnek alanlarla karşılaştırır. Odak saatlerini planlar. | Sıkı profilde `criteo.com` engellenir. |
 
-### Apply changes safely
+### Değişiklikleri güvenle uygulayın
 
-1. Select **Preview changes** or **Compare**. A preview saves nothing.
-2. Compare the **Now** and **Proposed** columns. A rule covers the target domain and all its subdomains.
-3. If the result is right, select **Confirm and apply**. The change affects every device using this server. KV propagation and device caches can delay the visible result by a few minutes.
-4. If needed, **Undo last change** restores the previous settings as a new revision.
+1. **Etkisini önizle** veya **Karşılaştır** düğmesine basın. Önizleme hiçbir şeyi kaydetmez.
+2. **Şimdi** ve **Öneri** sütunlarını karşılaştırın. Kural, hedef alanla birlikte tüm alt alanlarını kapsar.
+3. Sonuç doğruysa **Onayla ve uygula** düğmesine basın. Değişiklik bu sunucuyu kullanan tüm cihazları etkiler. KV yayılımı ve cihaz önbellekleri nedeniyle sonucun görünmesi birkaç dakika sürebilir.
+4. Gerekirse **Son değişikliği geri al** ile önceki ayarları yeni bir sürüm olarak geri yükleyin.
 
-The [user guide](USAGE.md#fix-a-false-positive) covers rules, profiles, focus hours and imports in more detail.
+Kural, profil, odak ve içe aktarma ayrıntıları [kullanım kılavuzunda](USAGE.md#3-yanlış-engeli-düzeltin) yer alır.
 
-### Error responses
+### Hata yanıtları
 
-| Response | Meaning and next step |
+| Yanıt | Anlamı ve yapılacak iş |
 |---|---|
-| 401 | Wrong or missing key. Do not keep guessing. Ten failed attempts in a row trigger a five-minute lockout. |
-| 403 | If `ADMIN_ALLOWED_IPS` is set, your IP address is not on the list. |
-| 409 | The rules changed in another session. Select **Refresh** and preview again. |
-| 429 | Rate limit reached. Wait a while. |
-| 503 | `ADMIN_KEY` is missing or weak, or the operation needs a storage binding that is not configured. |
+| 401 | Anahtar yanlış veya eksik. Tahminle tekrar denemeyin. Art arda 10 hatalı deneme beş dakikalık kilit getirir. |
+| 403 | `ADMIN_ALLOWED_IPS` tanımlıysa IP adresiniz listede değildir. |
+| 409 | Kurallar başka bir oturumda değişti. **Yenile** düğmesine basıp tekrar önizleyin. |
+| 429 | İstek sınırına ulaşıldı. Bir süre bekleyin. |
+| 503 | `ADMIN_KEY` eksik veya zayıftır ya da işlemin gerektirdiği depolama bağlantısı yoktur. |
 
-### Extra protection, key rotation and turning it off
+### Ek koruma, anahtar yenileme ve kapatma
 
-- **Cloudflare Access is optional.** If your Worker runs on your own domain in Cloudflare, you can add a self-hosted Access application that covers only `/admin` and its subpaths. In a private window, confirm that both `/admin/dashboard` and `/admin/stats` are blocked. Never put the whole Worker behind Access. DNS clients cannot pass a sign-in page and the service would stop. According to [Cloudflare’s documentation](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/), a path-limited application needs an active domain in the account. On workers.dev-only setups, rely on a strong key, the failed-attempt lockout and optionally `ADMIN_ALLOWED_IPS`.
-- **If the key leaks**, set a new value under the same name and deploy. The old key stops working with the new version. Then remove unwanted rules in **Lists**.
-- **To turn the dashboard off**, delete the `ADMIN_KEY` secret and deploy. Admin requests return 503 again. DNS service is not affected.
+- **Cloudflare Access isteğe bağlıdır.** Worker’ınız Cloudflare’daki kendi alan adınızda çalışıyorsa yalnızca `/admin` ve alt yollarını kapsayan bir self-hosted Access uygulaması ekleyebilirsiniz. Gizli pencerede hem `/admin/dashboard` hem de `/admin/stats` için erişimin engellendiğini doğrulayın. Worker’ın tamamını Access arkasına almayın. DNS istemcileri giriş sayfasını geçemez ve hizmet kesilir. [Cloudflare’ın belgesine](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) göre yola sınırlı uygulama hesapta etkin bir alan adı gerektirir. Yalnızca workers.dev adresi olan kurulumlarda güçlü anahtar, hatalı giriş kilidi ve isteğe bağlı `ADMIN_ALLOWED_IPS` kullanılır.
+- **Anahtar sızarsa** aynı adla yeni bir değer tanımlayıp Deploy edin. Eski anahtar yeni sürümle geçersiz olur. Ardından istenmeyen kuralları **Listeler** bölümünden kaldırın.
+- **Paneli kapatmak için** `ADMIN_KEY` Secret’ını silip Deploy edin. Yönetim istekleri yeniden 503 döndürür. DNS hizmeti etkilenmez.
 
-## Features
+## Özellikler
 
-| Entry point | What you can do |
+| Adres | İşlev |
 |---|---|
-| `/dns-query` | Send [RFC 8484](https://www.rfc-editor.org/rfc/rfc8484) wire queries using GET `?dns=` or POST `application/dns-message`, or JSON GET `?name=&type=` |
-| `/setup` | Generate an Apple profile, Android configuration, DNS Stamp and QR code from the hostname you enter |
-| `/whoami` | See HTTP reachability, the sample DNS result and the limits of device verification. JSON is available with `?format=json` |
-| `/blocklist` | Search the built-in domains, browse pages or export `/blocklist.txt` and `/blocklist.json`. Personal rules stay private |
-| `/transparency` | Inspect build information, provider order, scores and cache policy. Also supports `?format=json` |
-| `/admin/dashboard` | Sign in, view aggregate UTC counters, inspect decisions, manage rules and compare policies |
-| `/api/impact` | Public totals are off by default. Returns `{"available":false}` when disabled or data is missing |
+| `/dns-query` | [RFC 8484](https://www.rfc-editor.org/rfc/rfc8484) ikili DNS sorgusu için GET `?dns=` veya POST `application/dns-message`, JSON sorgusu için GET `?name=&type=` |
+| `/setup` | Tek bir alan adından Apple profili, Android yapılandırması, DNS Stamp ve QR kodu üretimi |
+| `/whoami` | HTTP erişimi, örnek DNS yanıtı ve cihaz doğrulamasının sınırları. `?format=json` desteği |
+| `/blocklist` | Yerleşik alan adlarında arama, sayfalama, `/blocklist.txt` ve `/blocklist.json` dosyaları. Kişisel kurallar gizli kalır |
+| `/transparency` | Derleme bilgisi, sağlayıcı sırası, puanlar ve önbellek politikası. `?format=json` desteği |
+| `/admin/dashboard` | Oturum açma, UTC sayaçları, karar inceleme, kural yönetimi ve profil karşılaştırma |
+| `/api/impact` | Herkese açık sayaçlar varsayılan olarak kapalıdır. Kapalıysa veya veri yoksa `{"available":false}` döner |
 
-### Storage and rule management
+### Depolama ve kural yönetimi
 
-| Configuration | Capabilities |
+| Yapılandırma | Kullanılabilen işlevler |
 |---|---|
-| No bindings | Core filter, in-memory limits, Cache API, DNS forwarding, public information and setup |
-| `BLOCKLIST` KV | Personal allows and blocks, cached snapshot and approximate daily statistics. Use a single editor in legacy mode |
-| KV + `RULE_STORE` | SQLite Durable Object for version checks, queued publication, imports, profiles, schedules and undo |
-| KV + `STATS_STORE` | SQLite Durable Object for deduplicating daily batches and coordinating KV writes |
+| Ek bağlantı yok | Yerleşik filtre, bellek içi sınırlar, Cache API, DNS çözümleme, genel bilgiler ve kurulum |
+| `BLOCKLIST` KV | Kişisel izin ve engeller, bellekte tutulan liste, yaklaşık günlük istatistikler. Eski modda aynı anda tek kişi düzenleme yapmalı |
+| KV + `RULE_STORE` | Sürüm denetimi, yayın sırası, içe aktarma, profiller, zamanlama ve geri alma için SQLite Durable Object |
+| KV + `STATS_STORE` | Günlük sayaç paketlerinin tekrar sayılmasını önleyen ve KV yazmalarını koordine eden SQLite Durable Object |
 
-For an existing deployment, back up the active snapshot and review migration tags first. The optional bindings and SQLite migration are shown together in [wrangler.toml](wrangler.toml). Legacy entries remain personal rules. See [USAGE.md](USAGE.md) for setup and [DOCS.md](DOCS.md) for the API and storage model.
+Mevcut kurulumda önce etkin listeyi yedekleyin ve migration etiketlerini inceleyin. [wrangler.toml](wrangler.toml) isteğe bağlı bağlantılarla SQLite geçişini birlikte örnekler. Eski listedeki kayıtlar kişisel kural olarak korunur. Kurulum için [USAGE.md](USAGE.md#kullanım-kılavuzu), API ve depolama modeli için [DOCS.md](DOCS.md#teknik-kılavuz) dosyasına bakın.
 
 <details>
-<summary>Inspect a rule, preview an exception and schedule focus hours</summary>
+<summary>Kuralları inceleyin, istisnaları önizleyin ve odak saatlerini ayarlayın</summary>
 
-1. Open **Rule check**. Enter a host, such as `img.shop.example`. The server evaluates the policy without an upstream lookup. The result shows the matching parent, the source and its priority.
-2. Preview an allow or block for the smallest useful domain. Every rule covers its descendants. Personal allows take priority, then manual blocks, focus hours, imported rules and the built-in list. An allowed name may still fail upstream.
-3. Review the before/after decisions and confirm. A revision conflict requires a refresh and a new preview. In coordinated mode you can restore the preceding revision. Publication, KV propagation and client caches may delay the visible result.
-4. In **Profiles & focus**, compare Balanced, Strict or Custom on the same samples. Strict adds six domains to Balanced. Custom controls the built-in and imported lists and adds extra blocks. Only one profile is active across `/dns-query`. Personal rules survive profile changes.
-5. Focus hours are off by default. Select the time zone, start days, hours and domains. An end time earlier than the start crosses midnight. Preview the current effect before saving. The panel shows the next transition and offers 15- or 60-minute pauses.
+1. **Kural denetimi** bölümüne `img.shop.example` gibi bir alan girin. Sunucu, DNS sağlayıcısına sorgu göndermeden eşleşen üst alanı, kaynağı ve önceliği gösterir.
+2. Gereken en dar alanda izni veya engeli önizleyin. Kural tüm alt alanları kapsar. Kişisel izinler önceliklidir. Ardından elle girilen engeller, odak saatleri, içe aktarılan kurallar ve yerleşik liste gelir. İzin verilen bir alan üst sağlayıcıda yine çözümlenemeyebilir.
+3. Önceki ve önerilen kararları karşılaştırıp onaylayın. Sürüm çakışırsa yenileyip tekrar önizleyin. `RULE_STORE` açıkken son değişikliği geri alabilirsiniz. Yayın sırası, KV yayılımı ve cihaz önbelleği görünür sonucu geciktirebilir.
+4. **Profiller ve odak** bölümünde Dengeli, Sıkı ve Özel profilleri aynı örneklerle karşılaştırın. Sıkı profil, Dengeli’ye altı alan ekler. Özel profilde yerleşik ve içe aktarılmış listeleri seçip ek engeller tanımlayabilirsiniz. `/dns-query` için tek profil etkindir. Profil değişince kişisel kurallar korunur.
+5. Odak saatleri varsayılan olarak kapalıdır. Saat dilimini, başlangıç günlerini, saatleri ve alanları seçin. Bitiş saati daha erkense aralık ertesi güne taşar. Kaydetmeden önce o andaki etkiyi önizleyin. Panel sıradaki geçişi gösterir ve 15 veya 60 dakika duraklatma sunar.
 
 </details>
 
 <details>
-<summary>Preview and refresh imported lists</summary>
+<summary>İçe aktarılan listeleri önizleyin ve yenileyin</summary>
 
-Use local files you have permission to use. Start with an offline preview.
+Kullanım izniniz olan yerel dosyalarla çevrimdışı önizleme yapın.
 
 ```bash
 npm run import -- --hosts hosts.txt --adguard filter.txt
 ```
 
-This compares with an empty list and reports sizes and skipped entries. For a diff against an existing installation, use the documented authenticated preview. Publication requires licenses, a reviewed revision and an explicit apply flag. Shrinking by more than 25% requires separate confirmation. See [USAGE.md](USAGE.md) and [DOCS.md](DOCS.md) before publishing. Do not overwrite the KV snapshot directly.
+Bu komut boş listeyle karşılaştırma yapar, boyutları ve atlanan satırları bildirir. Mevcut kurulumla farkları görmek için kimlik doğrulamalı önizlemeyi kullanın. Yayın için lisans bilgileri, incelenmiş sürüm ve açık uygulama seçeneği gerekir. %25’ten fazla küçülme ayrıca onay ister. Yayın öncesinde [USAGE.md](USAGE.md#kullanım-kılavuzu) ve [DOCS.md](DOCS.md#teknik-kılavuz) dosyalarını inceleyin. KV’deki etkin listenin doğrudan üzerine yazmayın.
 
 </details>
 
-## Architecture
+## Mimari
 
-The [TypeScript Worker](src/index.ts) checks the policy **before** reading from the Cloudflare Cache API. A blocked domain never reaches an upstream resolver.
+[TypeScript Worker](src/index.ts), Cloudflare Cache API’ye erişmeden **önce** alan kurallarını değerlendirir. Engellenen alan adı için üst sağlayıcıya sorgu gönderilmez.
 
-### Technology stack
+### Teknoloji yığını
 
-| Layer | Technology |
+| Katman | Teknoloji |
 |---|---|
-| Runtime | TypeScript in strict mode on Cloudflare Workers, deployed with Wrangler |
-| DNS | RFC 8484 wire messages, JSON queries and Cloudflare Cache API |
-| Optional storage | Workers KV for snapshots and counters, SQLite-backed Durable Objects for coordinated writes |
-| Interface | Server-rendered HTML, CSS, browser JavaScript and `qrcode-generator` |
-| Verification | Vitest, Miniflare, Playwright and GitHub Actions |
+| Çalışma ortamı | Cloudflare Workers üzerinde katı modda TypeScript, dağıtım için Wrangler |
+| DNS | RFC 8484 ikili iletileri, JSON sorguları ve Cloudflare Cache API |
+| İsteğe bağlı depolama | Kural kopyaları ve sayaçlar için Workers KV, yazmaları koordine etmek için SQLite tabanlı Durable Objects |
+| Arayüz | Sunucuda üretilen HTML, CSS, tarayıcıda JavaScript ve `qrcode-generator` |
+| Doğrulama | Vitest, Miniflare, Playwright ve GitHub Actions |
 
-### DNS request path
+### DNS sorgusunun izlediği yol
 
 ```mermaid
 flowchart TD
-    A["Device · DNS over HTTPS"] --> B["Worker · Validate query and check limits"]
-    B --> C{"Domain policy"}
-    C -->|Blocked| D["Local NXDOMAIN"]
-    C -->|Allowed| E{"Cache API"}
-    E -->|Hit| F["Reply with remaining TTL"]
-    E -->|Miss| G["Query a compatible resolver"]
-    G --> H["Validate reply and calculate TTL"]
+    A["Cihaz · HTTPS üzerinden DNS"] --> B["Worker · Sorgu ve sınır denetimi"]
+    B --> C{"Alan kuralları"}
+    C -->|Engelli| D["Yerel NXDOMAIN"]
+    C -->|İzinli| E{"Cache API"}
+    E -->|Kayıt var| F["Kalan TTL ile yanıt"]
+    E -->|Kayıt yok| G["Uyumlu sağlayıcıya sorgu"]
+    G --> H["Yanıt doğrulama ve TTL hesabı"]
     H --> F
-    H -.->|If cacheable| E
+    H -.->|Uygun kayıtlar| E
 ```
 
-With coordinated editing, RuleStore publishes versioned snapshots to Workers KV. Each Worker instance loads its own copy. Optional StatsStore coordinates writes of daily UTC totals to KV for the dashboard.
+RuleStore etkinse kuralların her sürümünü Workers KV’ye yazar. Her Worker kendi kopyasını yükler. İsteğe bağlı StatsStore, panelde gösterilen günlük UTC toplamlarının KV’ye yazılmasını koordine eder.
 
 <details>
-<summary>Provider selection, caching and DNS protocol details</summary>
+<summary>Sağlayıcı seçimi, önbellek ve DNS protokolü</summary>
 
-- **Providers** · Cloudflare and Google support JSON and wire requests here. Google JSON uses `/resolve`. Quad9 is wire-only in this implementation. Adaptive ranking uses latency and failure history. `UPSTREAM` sets preference. With `UPSTREAM_STRICT="true"`, configure an explicit compatible list. An empty or incompatible selection leaves no fallback.
-- **Cache** · The Worker evaluates rules before cache access. Positive entries have a 3,600-second ceiling. Negative entries require SOA information and have a 300-second ceiling. TTL and HTTP age can reduce both to zero. SERVFAIL is never served as a cached DNS answer. A short failure cooldown limits repeated upstream calls.
-- **Protocol** · Wire transaction IDs follow the requesting client. Cache keys account for DO/CD and upstream policy. Private EDNS options and OPT-bearing replies bypass shared reuse. `DNS_PRIVACY="true"` removes client subnet information. DNSSEC validation depends on the upstream.
-- **Local blocks** · A blocked query returns NXDOMAIN. `EXTENDED_ERRORS="true"` enables EDE 15 or 17 for compatible EDNS clients without publishing personal rule text.
+- **Sağlayıcılar** · Cloudflare ve Google bu uygulamada hem JSON hem ikili DNS destekler. Google JSON yolu `/resolve` şeklindedir. Quad9 yalnızca ikili sorgularda kullanılır. Uyarlanabilir sıralama gecikme ve hata geçmişini dikkate alır. `UPSTREAM` tercih sırasını belirler. `UPSTREAM_STRICT="true"` etkinse uyumlu sağlayıcıları açıkça tanımlayın. Liste boşsa veya biçimle uyumsuzsa yedek sağlayıcı kullanılmaz.
+- **Önbellek** · Kurallar önbellek erişiminden önce değerlendirilir. Olumlu kayıtların üst sınırı 3.600 saniyedir. Olumsuz kayıtlarda SOA bilgisi gerekir ve üst sınır 300 saniyedir. TTL ve HTTP yanıtının yaşı her iki süreyi de sıfıra indirebilir. SERVFAIL yanıtı DNS kaydı olarak önbellekten sunulmaz. Geçici arıza sırasında kısa bir bekleme, art arda sağlayıcı çağrılarını sınırlar.
+- **Protokol** · İkili yanıttaki işlem kimliği sorguyu yapan istemciye aittir. Önbellek anahtarları DO/CD bayraklarını ve sağlayıcı politikasını içerir. Özel EDNS seçenekleri ve OPT içeren yanıtlar ortak önbellekten tekrar kullanılmaz. `DNS_PRIVACY="true"` istemci alt ağı bilgisini kaldırır. DNSSEC doğrulaması üst sağlayıcıya bağlıdır.
+- **Yerel engeller** · Engellenen sorgu NXDOMAIN döndürür. `EXTENDED_ERRORS="true"` uyumlu EDNS istemcilerine kişisel kural metnini paylaşmadan EDE 15 veya 17 iletir.
 
 </details>
 
 <details>
-<summary>Source files by responsibility</summary>
+<summary>Kaynak dosyalar ve sorumlulukları</summary>
 
-| Code | Responsibility |
+| Kaynak dosyalar | Sorumluluk |
 |---|---|
-| `src/index.ts`, `dnsJson.ts`, `dnsWire.ts`, `resolver.ts`, `cache.ts` | Requests, protocol checks, provider selection and cache lifetime |
-| `blocklist.ts`, `blocker.ts`, `policy.ts`, `listImport.ts`, `ruleStore.ts` | Domain rules, list formats, focus schedules, publication and rollback |
-| `abuse.ts`, `admin.ts`, `adminAuth.ts`, `rateLimiter.ts` | DNS limits, API endpoints, access and request limits |
-| `stats.ts`, `statsStore.ts`, `impactWidget.ts` | Daily counts and optional public summaries |
-| `ui*.ts`, `landing.ts`, `dashboard.ts`, `setup.ts`, `*-profile.ts` | Shared UI, dashboard, setup and profiles |
-| `whoami.ts`, `transparency.ts`, `blocklistViewer.ts` | Diagnostics and public policy information |
+| `src/index.ts`, `dnsJson.ts`, `dnsWire.ts`, `resolver.ts`, `cache.ts` | İstekler, protokol kontrolleri, sağlayıcı seçimi ve önbellek süresi |
+| `blocklist.ts`, `blocker.ts`, `policy.ts`, `listImport.ts`, `ruleStore.ts` | Alan kuralları, liste biçimleri, odak, yayın ve geri alma |
+| `abuse.ts`, `admin.ts`, `adminAuth.ts`, `rateLimiter.ts` | DNS sınırları, API, yönetici erişimi ve istek sınırları |
+| `stats.ts`, `statsStore.ts`, `impactWidget.ts` | Günlük sayılar ve isteğe bağlı genel özet |
+| `ui*.ts`, `landing.ts`, `dashboard.ts`, `setup.ts`, `*-profile.ts` | Ortak ekranlar, yönetim, kurulum ve profiller |
+| `whoami.ts`, `transparency.ts`, `blocklistViewer.ts` | Tanılama ve genel politika bilgileri |
 
 </details>
 
-## Tests
+## Testler
 
-Run these commands from the project root. The Playwright tests use the Worker bundle built by `check`.
+Aşağıdaki komutları proje dizininde çalıştırın. Playwright testleri `check` komutunun derlediği Worker paketini kullanır.
 
 ```bash
 npm run check
@@ -276,15 +294,15 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-- **`npm run check`** runs TypeScript, Vitest, a Wrangler dry run and Miniflare integration tests.
-- **`npm run test:browser`** exercises the English and Turkish interfaces in Chromium at mobile and desktop widths.
-- [GitHub Actions](.github/workflows/ci.yml) runs the checks and dependency audit on Node.js 22 and 24, with browser tests on Node.js 24.
+- **`npm run check`** TypeScript denetimini, Vitest testlerini, Wrangler’ın yayın yapmayan deneme derlemesini ve Miniflare entegrasyon testlerini çalıştırır.
+- **`npm run test:browser`** Chromium’da Türkçe ve İngilizce arayüzleri mobil ve masaüstü genişliklerinde sınar.
+- [GitHub Actions](.github/workflows/ci.yml) kontrolleri ve bağımlılık denetimini Node.js 22 ve 24 üzerinde, tarayıcı testlerini Node.js 24 üzerinde çalıştırır.
 
-## Deployment
+## Dağıtım
 
-GitHub Actions runs CI only. Publishing is a separate Wrangler step. Start with a unique Worker name and a test deployment. On an existing service, preserve the active bindings, secrets and migration history before you deploy.
+GitHub Actions yalnızca kontrolleri çalıştırır. Yayını ayrıca Wrangler ile yaparsınız. Benzersiz bir Worker adı seçip önce test ortamında deneyin. Mevcut hizmeti güncellerken etkin bağlantıları, gizli değerleri ve geçiş geçmişini koruyun.
 
-Confirm the target account, bindings and budget in [wrangler.toml](wrangler.toml) and review the [security model](#security-model), [free tier budget](#cloudflare-free-tier-budget) and [production checklist](PRODUCTION_CHECKLIST.md). Only run the following when you intend to publish to that account.
+Hedef hesabı, [wrangler.toml](wrangler.toml) içindeki bağlantıları ve kalan kotaları doğrulayın. [Güvenlik modelini](#güvenlik-modeli), [ücretsiz plan kotalarını](#cloudflare-ücretsiz-katman-bütçesi) ve [yayın kontrol listesini](PRODUCTION_CHECKLIST.md) inceleyin. Aşağıdaki komutları yalnızca o hesaba yayın yapacağınız zaman çalıştırın.
 
 ```bash
 npx wrangler login
@@ -292,88 +310,31 @@ npx wrangler whoami
 npm run deploy
 ```
 
-Use your actual HTTPS origin in place of `dns.example.com`. For example, `https://dns.example.com/dns-query?name=example.com&type=A` returns DNS JSON if a compatible provider is available. A GET URL contains the question. Prefer binary POST when the client supports it.
+`dns.example.com` yerine size ait gerçek HTTPS alan adını kullanın. Örneğin `https://dns.example.com/dns-query?name=example.com&type=A` adresi, uyumlu sağlayıcı varsa DNS JSON yanıtı döndürür. GET isteğinde sorgu URL’de görünür. İstemciniz destekliyorsa ikili POST yöntemini tercih edin.
 
-## Security model
+## Güvenlik modeli
 
-DoH encrypts the device-to-Worker and Worker-to-provider links. Cloudflare and the selected upstream can process DNS data. Destination IPs remain visible on the network. DNS filtering cannot separate ads served from the same host as wanted content or provide VPN anonymity.
+DoH, cihaz ile Worker ve Worker ile sağlayıcı arasındaki bağlantıları şifreler. Cloudflare ve seçilen üst sağlayıcı DNS verilerini işleyebilir. Bağlandığınız IP adresleri ağda görünür. DNS filtresi, aynı alan adından gelen reklamlarla asıl içeriği ayıramaz ve VPN işlevi görmez.
 
-- The application keeps aggregate counters without a per-query history. The checked-in configuration disables Worker logs and traces. Account settings, external proxies, upstream logging and client history need separate review. Enable `PUBLIC_STATS="true"` only if you want to share daily totals.
-- Set a strong random `ADMIN_KEY` through `npx wrangler secret put ADMIN_KEY`. For local development, copy `.dev.vars.example` to the ignored `.dev.vars`. Never put the key in a URL or tracked file. Missing, short (under 16 characters) or known weak keys disable admin access.
-- The dashboard keeps the key in page memory, sends `X-API-Key`, and signs out on refresh or 15 minutes of inactivity. `ADMIN_ALLOWED_IPS` optionally restricts access. HMAC clients must use the current timestamp, nonce and body-bound signature format in [DOCS.md](DOCS.md#admin-api). Replay checks are local to a Worker instance.
-- DNS limits use bounded, per-isolate memory. The policy checks dangerous query types and suspicious labels, including high-entropy names. The default cap is 200 requests per minute per IP. Excessive or repeatedly suspicious traffic can trigger a five-minute block. HTTP 429 includes `Retry-After`. Admin reads, writes and failed attempts have separate limits.
+- Uygulama tek tek sorgu geçmişi tutmadan toplu sayaçlar üretir. Repodaki yapılandırmada Worker günlükleri ve izleri kapalıdır. Hesap ayarlarını, ara sunucuları, üst sağlayıcı günlüklerini ve istemci geçmişini ayrıca değerlendirin. `PUBLIC_STATS="true"` yalnızca günlük toplamları herkese açmak istiyorsanız kullanılmalı.
+- Güçlü ve rastgele bir `ADMIN_KEY` değerini `npx wrangler secret put ADMIN_KEY` ile tanımlayın. Yerelde `.dev.vars.example` dosyasını Git’in yok saydığı `.dev.vars` dosyasına kopyalayın. Anahtarı URL’ye veya izlenen dosyaya koymayın. Anahtar eksikse, 16 karakterden kısaysa veya bilinen zayıf değerlerden biriyse yönetim kapalı kalır.
+- Panel anahtarı yalnızca sayfa belleğinde tutar ve `X-API-Key` başlığında gönderir. Yenilemede veya 15 dakika hareketsizlikte oturum kapanır. `ADMIN_ALLOWED_IPS` erişimi isteğe bağlı sınırlar. HMAC istemcileri [DOCS.md](DOCS.md#hmac-ve-istek-doğrulama) içindeki güncel zaman damgası, nonce ve gövdeye bağlı imza biçimini kullanmalıdır. Tekrar denetimleri Worker süreciyle sınırlıdır.
+- DNS sınırları her Worker sürecinin kendi belleğinde uygulanır. Tehlikeli sorgu türleri ve yüksek entropili adlar dâhil şüpheli etiketler denetlenir. Varsayılan sınır IP başına dakikada 200 sorgudur. Aşırı trafik veya tekrarlanan şüpheli sorgular beş dakikalık engel getirebilir. HTTP 429 yanıtında `Retry-After` bulunur. Yönetim okumaları, yazmaları ve başarısız girişler ayrı sınırlara tabidir.
 
-## Cloudflare free tier budget
+## Cloudflare ücretsiz katman bütçesi
 
-Allow for [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) of 100,000 requests per day and 10 ms CPU per request, plus [KV limits](https://developers.cloudflare.com/kv/platform/limits/) of 100,000 reads and 1,000 writes per day on Free. Check [Durable Objects limits](https://developers.cloudflare.com/durable-objects/platform/limits/) and remaining account capacity before enabling optional storage.
+Ücretsiz planda [Workers sınırları](https://developers.cloudflare.com/workers/platform/limits/) günlük 100.000 istek ve istek başına 10 ms CPU, [KV sınırları](https://developers.cloudflare.com/kv/platform/limits/) günlük 100.000 okuma ve 1.000 yazmadır. İsteğe bağlı depolamayı açmadan önce [Durable Objects sınırlarını](https://developers.cloudflare.com/durable-objects/platform/limits/) ve hesabın kalan kapasitesini kontrol edin.
 
-- A cache hit still invokes the Worker. Every active isolate can load its own rules and flush counters. Large snapshots cost CPU and memory.
-- KV updates are [eventually consistent](https://developers.cloudflare.com/kv/concepts/how-kv-works/). The local snapshot refresh interval is five minutes. Propagation can take longer. A failed refresh retains a valid in-memory snapshot when available. A cold Worker may fall back to built-in filtering.
-- Statistics are approximate. Short-lived instances can lose unflushed counts and parallel KV-only writes can overlap. Counters use UTC dates and eight-day retention. Visible dashboards poll every five minutes while signed in. Background tabs pause automatic refresh.
+- Önbellek isabeti de bir Worker çağrısıdır. Her etkin süreç kuralları okuyabilir ve sayaçlarını yazabilir. Büyük listeler CPU ve bellek tüketimini artırır.
+- KV değişiklikleri [zamanla yayılır](https://developers.cloudflare.com/kv/concepts/how-kv-works/). Yerel liste beş dakikalık aralıkla yenilenir. Yayılım daha uzun sürebilir. Yenileme başarısız olursa bellekteki geçerli liste korunur. Yeni açılan bir Worker yalnızca yerleşik filtreye dönebilir.
+- İstatistikler yaklaşık değerlerdir. Kısa ömürlü süreçler yazılmamış sayaçları kaybedebilir. Yalnızca KV kullanıldığında eşzamanlı yazmalar çakışabilir. Günlük sayaçlar UTC’ye göre ayrılır ve sekiz gün tutulur. Açık oturumda görünür panel beş dakikada bir yenilenir. Arka plandaki sekmeler otomatik yenilemeyi durdurur.
 
-## Documentation
+## Belgeler
 
-- **Use the service** · [Device setup and troubleshooting](USAGE.md) · [Admin dashboard](#admin-dashboard) · [Production checklist](PRODUCTION_CHECKLIST.md)
-- **Integrate** · [DNS API](DOCS.md#dns-api) · [Admin API](DOCS.md#admin-api) · [Technical guide](DOCS.md)
-- **Contribute** · [Contributor guide](CONTRIBUTING.md) · [Security reports](SECURITY.md)
+- **Kullanım** · [Cihaz kurulumu ve sorun giderme](USAGE.md#kullanım-kılavuzu) · [Yönetim paneli](#yönetim-paneli) · [Yayın kontrol listesi](PRODUCTION_CHECKLIST.md)
+- **Entegrasyon** · [DNS API](DOCS.md#dns-yolu) · [Yönetim API’si](DOCS.md#uç-noktalar) · [Teknik kılavuz](DOCS.md#teknik-kılavuz)
+- **Katkı** · [Katkı kılavuzu](CONTRIBUTING.md#katkı-rehberi) · [Güvenlik bildirimi](SECURITY.md#güvenlik-açığı-bildirme)
 
-## CHANGELOG
+## Lisans
 
-| Version | Status or date | Highlights |
-|---|---|---|
-| [3.0.0](#v300) | [Live](https://dns.unfilteredhub.workers.dev/health) · 2026-12-16 | Preview rule changes, compare filter profiles and schedule focus hours. |
-| [2.0.0](#v200) | 2026-07-07 | Cache binary DNS responses, add personal allow rules and batch statistics to reduce KV writes. |
-| [1.0.0](#v100) | 2026-02-15 | Initial DoH proxy with domain filtering, adaptive resolver selection and a device setup wizard. |
-
-[Before upgrading](#before-upgrading) · [GitHub releases](https://github.com/hamzaciftci/unfiltered-hub/releases) · [Upgrade checklist](PRODUCTION_CHECKLIST.md)
-
-### Unreleased
-
-Since [v3.0.0](#v300), the device guides and public service links have been updated. Both READMEs now include the full release history.
-
-- **Admin dashboard guide.** One [section](#admin-dashboard) now covers turning the dashboard on, signing in, each screen, the safe change flow and error responses.
-- **Administration enabled on the public service.** On 16 December 2026 the public Worker received an `ADMIN_KEY` secret. Only the operator can sign in. The Worker code and DNS behaviour did not change. Public service users need to do nothing.
-
-### v3.0.0
-
-2026-12-16 · [GitHub release](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v3.0.0) · [Compare v2.0.0 with v3.0.0](https://github.com/hamzaciftci/unfiltered-hub/compare/v2.0.0...v3.0.0) · [Package](package.json)
-
-On 16 December 2026, the [public Worker](https://dns.unfilteredhub.workers.dev/health) was running version **3.0.0** from [`97bb9de`](https://github.com/hamzaciftci/unfiltered-hub/commit/97bb9de5b04f83f35e4238b0df8151fcec83ad37) with administration disabled. Check `/health` for a v3 instance's package version and the deployment record for its exact commit.
-
-#### Device setup and filtering
-
-- Preview device settings in English or Turkish. Check HTTP reachability and a sample DNS result separately on `/whoami`.
-- Inspect which rule matched a domain and preview the effect on its descendants before saving.
-- Use the optional SQLite-backed `RuleStore` with KV for revisions, undo, Hosts and AdGuard imports, filter profiles and scheduled focus hours.
-
-#### DNS and privacy
-
-- Select compatible providers by request format. A strict provider list can restrict fallback. Quad9 handles wire requests only.
-- Account for HTTP age and negative-answer SOA data when reusing responses. Optionally attach Extended DNS Errors to local blocks.
-- Keep public statistics off by default. The optional `StatsStore` deduplicates counter batches before publishing daily totals to KV.
-
-#### Before upgrading
-
-- **Update signed admin clients.** The [v3 signature](DOCS.md#admin-api) includes the query string, a nonce and a digest of the exact request body. Older signatures fail authentication.
-- **Back up rules and review migration history.** Follow the [migration and rollback checklist](PRODUCTION_CHECKLIST.md) before enabling SQLite bindings. Avoid running legacy and coordinated writers against the same snapshot.
-- Check [Node.js and npm requirements](package.json). The [CI workflow](.github/workflows/ci.yml) exercises Node 22 and 24, with Chromium tests on Node 24.
-
-### v2.0.0
-
-2026-07-07 · [GitHub release](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0) · [Compare v1.0.0 with v2.0.0](https://github.com/hamzaciftci/unfiltered-hub/compare/v1.0.0...v2.0.0)
-
-- Added wire-format caching with TTL checks and transaction ID rewriting for each client.
-- Replaced per-label KV reads with a shared rule snapshot. Added personal allow rules and a refresh endpoint.
-- Moved DNS rate limits into isolate memory and batched daily statistics to reduce KV writes.
-- Disabled admin access for weak or missing keys and added automated coverage for DNS, caching and KV usage.
-
-### v1.0.0
-
-2026-02-15 · [Source code](https://github.com/hamzaciftci/unfiltered-hub/tree/v1.0.0)
-
-- Introduced a Cloudflare Worker for DNS-over-HTTPS with domain filtering, adaptive upstream selection and rate limits.
-- Added a setup wizard, QR codes, public diagnostic pages and authenticated administration.
-
-## License
-
-[MIT](LICENSE) · Copyright © 2025 UnfilteredHub
+[MIT](LICENSE) · Telif hakkı © 2025 UnfilteredHub

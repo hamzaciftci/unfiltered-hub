@@ -10,7 +10,7 @@
 
 - [ ] `npm run check` passes
 - [ ] Documentation reflects behavior changes
-- [ ] Both READMEs link to their own `CHANGELOG` sections and include matching release notes and upgrade steps
+- [ ] Both READMEs summarize the change in their `CHANGELOG` section, and `CHANGELOG.md` records it in both languages with any upgrade steps
 - [ ] No secrets or production credentials are included
 
 ## Operational impact
