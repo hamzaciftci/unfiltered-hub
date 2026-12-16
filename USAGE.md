@@ -1,4 +1,60 @@
-# UnfilteredHub v3 kullanım kılavuzu
+# UnfilteredHub v3 user guide
+
+[Connect a device](#connect-a-device) · [Test DNS](#test-dns) · [Fix a false positive](#fix-a-false-positive) · [Troubleshooting](#troubleshooting) · [Türkçe](#kullanım-kılavuzu)
+
+## Connect a device
+
+Open `/setup?lang=en` on your own HTTPS Worker. Save your existing DNS settings first. Select a device, enter your hostname or DoH URL, then choose **Preview settings**. Check that the address belongs to you. The QR code contains the URL only. Every device using this endpoint shares one filter profile.
+
+| Device | Set up | Restore |
+| --- | --- | --- |
+| iPhone, iPad or Mac | Download the unsigned Apple profile. Review the server and network scope before installing through profile management. | Remove the UnfilteredHub DoH profile. |
+| Android | Enter the HTTPS URL in a DoH app, or copy the DNS Stamp if supported. Android's Private DNS hostname field uses DoT. The JSON export describes the settings for a client. | Disable the app and restore the saved configuration. |
+| Chrome, Edge or Firefox | Choose a custom secure DNS provider and paste the full DoH URL. This covers the browser only, including on Windows 11. | Select the previous provider and protection level. |
+
+## Test DNS
+
+On `/whoami?lang=en` select **Test connection**. Read the results independently.
+
+- **Worker reachability** shows whether the page or DNS endpoint responded over HTTP. Check `/health` for the service version and provider list.
+- **Sample DNS response** checks a single JSON A query for `example.com`. HTTP 200 alone does not establish that it returned a usable IPv4 address. If strict provider selection allows only Quad9, the page skips the JSON test and leaves binary DoH unverified.
+- **Device DNS path** stays unverified. The web page cannot determine which resolver other applications use.
+
+## Fix a false positive
+
+1. Sign in at `/admin/dashboard?lang=en` on your own trusted origin. Reloading the page or leaving it idle for 15 minutes clears the key.
+2. In **Rule check**, enter the affected hostname, such as `img.shop.example`. The result identifies a matching parent without sending an upstream query.
+3. Choose the smallest exception. An allow for `img.shop.example` also covers `cdn.img.shop.example`. Include that name and `shop.example` in the samples and select **Preview changes**.
+4. Review the results before **Confirm and apply**. If the revision has changed, refresh and preview again. Personal allows take precedence. An upstream resolver may still filter a name.
+5. In coordinated mode, compare the saved and published revisions. Wait for KV propagation and cached answers to expire. **Undo last change** restores the previous policy as a new revision.
+
+### Profiles and focus hours
+
+Profiles, schedules and undo require `BLOCKLIST` and `RULE_STORE`. **Balanced** uses built-in and imported lists. **Strict** adds blocks. **Custom** lets you switch either list off and add up to 500 domains. Personal rules persist. `UPSTREAM_STRICT` controls resolver choice independently.
+
+Choose a time zone and the days a focus window starts. A Monday window from 22:00 to 07:00 ends on Tuesday. Overlapping windows combine their domains. Personal allows still win. Pause for 15 or 60 minutes if needed. Use **Compare** with up to 100 sample domains to see the current effect. Confirmation saves both profile and schedule.
+
+### Counters and imports
+
+**Overview** shows UTC totals and up to seven days of history. An active dashboard refreshes about every five minutes. Background tabs pause polling. Missing days and delayed writes can leave gaps. Latency reflects provider measurements at the Worker. Public totals are off by default.
+
+For a local preview, run `npm run import -- --hosts hosts.txt --adguard filter.txt` from the installed project. It compares with an empty list. A remote preview sends your admin key and list data to the specified origin. Verify ownership first, check both licenses and review the revision before applying. See the [import command](scripts/import-blocklist.ts) and [storage model](DOCS.md#storage-and-publication).
+
+## Troubleshooting
+
+| Symptom | Next step |
+| --- | --- |
+| HTTP 400, 413 or 415 | Check the hostname, body size and binary POST media type. |
+| HTTP 401 or 403 | Check credentials and allowed IPs. Never append keys to a URL. |
+| HTTP 409 | Refresh the revision and preview again. Review large deletions separately. |
+| HTTP 429 | Follow `Retry-After` when provided. |
+| DNS returns HTTP 502 | Check provider compatibility in `/transparency?format=json` and allow five seconds for the failure cooldown. |
+| Admin returns HTTP 503 | Check the admin secret and required storage bindings. |
+| Ads still appear | Check cached answers and the configured DNS client. DNS cannot separate ads from wanted content on the same hostname. |
+
+DoH encrypts DNS traffic. It leaves your public IP unchanged. Cloudflare and the selected resolver can process queries. Remove DNS history and identifiers before sharing screenshots or logs.
+
+## Kullanım kılavuzu
 
 Kendi DNS-over-HTTPS (DoH) sunucunuzun adresini cihazınıza ekleyin. Bir uygulama açılmazsa alan adını panelde denetleyin. Değişikliği önce örnekler üzerinde görün, ardından uygulayın.
 
@@ -25,7 +81,7 @@ Android’in sistem düzeyindeki Özel DNS alanı DNS-over-TLS (DoT) kullanır. 
 
 ## 2. Bağlantıyı sınayın
 
-`/whoami?lang=tr` sayfasında **Bağlantıyı test et** düğmesi `example.com` için bir A sorgusu gönderir. Üç sonucu ayrı değerlendirin.
+`/whoami?lang=tr` sayfasında **Bağlantıyı test et** düğmesi JSON destekleyen bir sağlayıcı varsa `example.com` için bir A sorgusu gönderir. Üç sonucu ayrı değerlendirin.
 
 | Gösterge | Nasıl okunur? |
 | --- | --- |
@@ -33,7 +89,7 @@ Android’in sistem düzeyindeki Özel DNS alanı DNS-over-TLS (DoT) kullanır. 
 | Örnek DNS yanıtı | Beklenen soru, başarılı DNS durumu ve geçerli bir IPv4 yanıtı var mı? Tek başına HTTP 200 yeterli değildir. |
 | Cihazın DNS yolu | Diğer uygulamaların hangi sunucuya başvurduğu bu testle belirlenemez. Bu alan “Doğrulanamadı” olarak kalır. |
 
-Sıkı sağlayıcı seçimi yalnız Quad9 ile sınırlandırılmışsa ikili DoH çalışırken JSON bağlantı testi başarısız olabilir. Sağlayıcı biçimlerini `/transparency?format=json` sayfasından inceleyin.
+Sıkı sağlayıcı seçimi yalnızca Quad9 ile sınırlandırılmışsa sayfa JSON bağlantı testini atlar. İkili DoH bağlantısı doğrulanmadan kalır. Sağlayıcı biçimlerini `/transparency?format=json` sayfasından inceleyin.
 
 ## 3. Yanlış engeli düzeltin
 
@@ -76,11 +132,12 @@ En çok 100 örnek alan girip **Karşılaştır** düğmesine basın. Karşıla�
 
 ## 6. Yerel deneme ve liste içe aktarma
 
-Node.js 22.19+ veya 24 ve npm 10+ kullanın. Proje kökünde şu komutları çalıştırın.
+Node.js `^22.19.0 || >=24.0.0` ve npm 10+ kullanın. Proje kökünde şu komutları çalıştırın.
 
 ```sh
 npm ci --ignore-scripts
 npm run check
+npx playwright install chromium
 npm run test:browser
 npm run dev
 ```

@@ -1,14 +1,104 @@
-# UnfilteredHub v3 teknik kılavuzu
+# UnfilteredHub v3 technical reference
+
+[DNS API](#dns-api) · [Admin API](#admin-api) · [Storage](#storage-and-publication) · [Türkçe](#teknik-kılavuz) · [User guide](USAGE.md) · [Deployment](PRODUCTION_CHECKLIST.md)
+
+This reference describes [the Worker source](src/index.ts). Check the running instance before assuming a particular version, provider or binding is active.
+
+## DNS API
+
+| Request | Contract |
+| --- | --- |
+| `GET /dns-query?name=example.com&type=A&do=1&cd=0` | JSON. Type defaults to A. `do` requests DNSSEC data and `cd` controls the checking-disabled flag. |
+| `GET /dns-query?dns=…` | One wire-format question encoded as unpadded Base64URL. Keep JSON fields out of this URL. |
+| `POST /dns-query` | Raw DNS bytes, `Content-Type: application/dns-message`, up to 65,535 bytes. |
+| `OPTIONS /dns-query` | Public CORS preflight. Admin calls are same-origin. |
+
+The binary interface follows [RFC 8484](https://www.rfc-editor.org/rfc/rfc8484.html). JSON is a separate convenience interface. The following examples ask for the same A record, using the default local Wrangler address. Both can reach external resolvers.
+
+```sh
+curl -i 'http://localhost:8787/dns-query?name=example.com&type=A'
+curl -sS -H 'Accept: application/dns-message' \
+  'http://localhost:8787/dns-query?dns=AAABAAABAAAAAAAAB2V4YW1wbGUDY29tAAABAAE' \
+  --output answer.bin
+```
+
+**Read HTTP and DNS status separately.** A local policy block returns NXDOMAIN (JSON `Status: 3`) with `X-Cache: BYPASS`. A provider can independently return NXDOMAIN. Use the authenticated rule check to identify a local match. HTTP 502 indicates that no compatible provider returned a usable answer.
+
+### Resolution and caching
+
+1. [The router](src/index.ts) checks the request, then runs abuse checks and domain policy before cache lookup. Personal allows take precedence over manual and custom blocks, focus windows, imported domains and the built-in list.
+2. [The cache](src/cache.ts) separates JSON and wire responses. Eligible binary GET and POST requests can share answers. The Worker restores the client transaction ID and reduces record lifetimes. Positive answers have a 3,600-second ceiling. Negative answers require SOA data and have a 300-second ceiling. Lower TTLs, HTTP cache limits and response age can reduce these further.
+3. [The resolver](src/resolver.ts) ranks compatible providers by latency and failure history. Cloudflare and Google accept both formats. Quad9 is wire-only here. `UPSTREAM` sets preference. With `UPSTREAM_STRICT="true"` an empty or incompatible selection leaves no fallback. Timeouts are three seconds per provider within a five-second overall budget. A failed question enters a five-second cooldown.
+
+`DNS_PRIVACY` defaults to enabled and removes client subnet information from wire requests. `EXTENDED_ERRORS="true"` enables EDE 15 or 17 for compatible local blocks. The Worker relies on the upstream for DNSSEC validation.
+
+### Public diagnostics
+
+| GET path | What it answers |
+| --- | --- |
+| `/health` | HTTP service status, package version and selected resolvers. No DNS probe. |
+| `/whoami?format=json` | Why the device's default DNS path remains unverified. Use the HTML page for a sample lookup. |
+| `/transparency?format=json` | Provider capabilities, configuration and cache policy. |
+| `/blocklist.txt` or `/blocklist.json` | Built-in domains only. Personal and imported lists stay private. |
+| `/api/impact` | Optional daily totals. Public display requires `PUBLIC_STATS="true"`, enabled counting and available data. |
+
+## Admin API
+
+`GET /admin/dashboard` serves the sign-in page. Authenticate API calls with `X-API-Key` or HMAC-SHA256. Never include the key in a URL. Missing or weak `ADMIN_KEY` configuration disables protected calls. See [security guidance](SECURITY.md) and [authentication tests](test/adminAuth.test.ts).
+
+For HMAC, sign this UTF-8 string with `ADMIN_KEY`. Keep the exact query order and leading `?` when present. Hash the raw body bytes, or empty bytes for a bodyless request.
+
+```text
+METHOD:pathname+search:timestamp:nonce:sha256(body)
+```
+
+Use the uppercase method, `X-Timestamp` as ten-digit Unix seconds within five minutes and a unique `X-Nonce` matching `[A-Za-z0-9_-]{16,64}`. Encode the body digest and `X-Signature` as lowercase hexadecimal. Replay checks are per isolate. Admin body limits are 1 MiB, or 8 MiB for rule imports.
+
+| Method and route | Purpose |
+| --- | --- |
+| `GET /admin/stats` | List sizes, UTC counters, weekly history and available resolver latency. |
+| `GET /admin/rules` | Read `revision`, `published`, coordination state, undo availability, policy and sources. |
+| `POST /admin/rules/explain` | Evaluate `{"domain":"img.shop.example"}` without a DNS lookup. |
+| `GET /admin/blocklist?list=allow&limit=100` | Read `block`, `allow` or `import` pages. Pass the returned `cursor` until it is null. |
+| `POST /admin/rules/preview` | Preview an add or remove operation against sample names. |
+| `POST /admin/blocklist` or `DELETE /admin/blocklist` | Add or remove personal rules. Send `list`, `domains` and the reviewed `revision`. |
+| `POST /admin/blocklist/refresh` | Refresh the handling isolate's rule cache. |
+| `POST /admin/rules/compare` | Preview a profile and focus schedule against `samples`. |
+| `POST /admin/rules/config` | Save configuration with the current revision. |
+| `POST /admin/rules/import` | Preview both sources. Publication requires explicit application and the reviewed revision. |
+| `POST /admin/rules/undo` | Restore the preceding state as a new revision. |
+
+For example, send this JSON body to `POST /admin/rules/preview`. Substitute the current revision for `4`. On HTTP 409, read the current state and preview again.
+
+```json
+{
+  "revision": 4,
+  "action": "add",
+  "list": "allow",
+  "domains": ["img.shop.example"],
+  "samples": ["shop.example", "img.shop.example", "cdn.img.shop.example"]
+}
+```
+
+## Storage and publication
+
+- **No bindings** · The built-in policy and DNS forwarding work independently of KV. With `BLOCKLIST` KV alone, use a single editor to avoid competing writes.
+- **Rules** · Add `RULE_STORE` with KV for versioned edits, profiles, schedules, imports and undo. SQLite keeps the latest two revisions. `revision` tracks a saved change and `published` tracks publication to KV. Existing isolates can retain a prior snapshot for about five minutes. KV propagation and client caches can extend this delay.
+- **Statistics** · Adding `STATS_STORE` to KV deduplicates daily counter batches. Isolates can lose unflushed counts. KV-only updates can overlap. Daily KV records expire after eight days. `STATS_ENABLED="false"` stops new counts and public display.
+- **Migration** · Back up the active snapshot, check migration tags and stop legacy writers before switching. Review [binding examples](wrangler.toml) and the [production checklist](PRODUCTION_CHECKLIST.md).
+
+## Teknik kılavuz
 
 Cihaz kurulumu ve günlük kullanım için [USAGE.md](USAGE.md), hesap ve dağıtım kontrolleri için [PRODUCTION_CHECKLIST.md](PRODUCTION_CHECKLIST.md) dosyasını okuyun. Bu belge kaynak kodun davranışını açıklar. Bir Cloudflare hesabının etkin ayarlarını doğrulamaz.
 
 ## Yerel geliştirme
 
-Node.js 22.19+ veya 24, npm 10+ ve kilitli bağımlılıkları kullanın.
+Node.js `^22.19.0 || >=24.0.0`, npm 10+ ve kilitli bağımlılıkları kullanın.
 
 ```sh
 npm ci --ignore-scripts
 npm run check
+npx playwright install chromium
 npm run test:browser
 ```
 

@@ -1,225 +1,49 @@
-# Güvenlik Politikası | Security Policy
+# Security policy
 
-## 🇹🇷 Türkçe
+[English](#report-a-vulnerability) · [Türkçe](#güvenlik-açığı-bildirme) · [API reference](DOCS.md#admin-api) · [Deployment checklist](PRODUCTION_CHECKLIST.md)
 
-### Desteklenen Sürümler
+## Report a vulnerability
 
-| Sürüm | Destek Durumu |
-|--------|---------------|
-| Son dağıtım (main branch) | Aktif destek |
-| Eski commit'ler | Destek dışı |
+**Keep vulnerability details private.** Security fixes target the current `main` branch. Older commits and tags have no separate support line.
 
-Bu proje Cloudflare Workers üzerinde çalışan tek-sürümlü bir uygulamadır. Her zaman `main` branch'teki en güncel kodu dağıtmanızı öneriyoruz.
+1. If you already have a verified private contact for the [maintainer](https://github.com/hamzaciftci), use that channel. If GitHub offers **Report a vulnerability** on the [Security page](https://github.com/hamzaciftci/unfiltered-hub/security), you can use that private form.
+2. If neither option is available, use the [feature request form](https://github.com/hamzaciftci/unfiltered-hub/issues/new?template=feature_request.yml) only to request a private contact. For the problem, write “I need a private contact.” For the proposal, ask “How can I contact the maintainer privately?” Leave out all technical details, attachments, credentials and personal information. Wait for a verified private channel.
+3. In private, include the affected commit, expected behavior, a minimal reproduction using synthetic data, likely impact and any suggested fix. Redact keys, IP addresses, real DNS history and account identifiers.
 
-### Güvenlik Açığı Bildirme
+The project's response targets are an initial reply within 48 hours, an update within seven days and a fix within 7–30 days depending on severity.
 
-Bir güvenlik açığı keşfettiyseniz, **lütfen public issue açmayın**. Bunun yerine:
+## What the Worker protects
 
-1. **E-posta** ile bildirin (proje sahibinin iletişim bilgilerine GitHub profilinden ulaşabilirsiniz)
-2. Veya GitHub'ın **Security Advisories** özelliğini kullanın:
-   - Repository → Security → Advisories → "New draft security advisory"
+| Boundary | Behavior and limits |
+| --- | --- |
+| DNS transport | Use HTTPS for clients. The Worker contacts upstream resolvers over HTTPS. Cloudflare and the selected resolver can process DNS data. GET URLs expose the question to anyone with access to request URLs. |
+| Public routes | DNS, setup, profiles, health, diagnostics, the built-in list and dashboard sign-in HTML are public. Public aggregate totals are disabled by default. |
+| Admin data | Admin API requests require `X-API-Key` or a [v3 HMAC signature](DOCS.md#admin-api). `ADMIN_ALLOWED_IPS` can further restrict access. Signing covers the query string, nonce and body digest. Replay tracking is local to one isolate. |
+| Retention | Counters exclude domains and client IPs. Rate limiting uses transient client state. DNS caching, stored rules and provider logs have separate lifetimes. Check account-level logging even though the supplied configuration disables invocation logs and traces. |
+| DNS answers | The Worker checks request and response structure. Cache keys distinguish provider policy, format and DNSSEC flags. TTL limits are 3,600 seconds for positive answers and 300 for eligible negative answers. DNSSEC validation depends on the resolver. |
+| Input and abuse | Host checks, XML escaping, bounded request bodies and pagination limit input handling. Per-isolate limits can vary across instances. Account-level protections need separate review. |
 
-#### Raporunuza dahil edin:
+## Operator checklist
 
-- Açığın açıklaması
-- Tekrarlama adımları
-- Potansiyel etki
-- (Varsa) önerilen düzeltme
+- Generate a random `ADMIN_KEY` of at least 32 characters, for example with `openssl rand -hex 32` in a private terminal. Store it as a Worker secret. Keep local keys in the ignored `.dev.vars`. Replace exposed keys promptly.
+- A weak or missing key disables protected API calls with HTTP 503. Invalid credentials return 401. A disallowed IP returns 403. Use the dashboard only on an origin you trust. Sign-out, reload or 15 minutes of inactivity clears its in-memory key.
+- Verify your HTTPS origin before remote import previews or publication. Both send the admin key to that destination. Local previews need no Cloudflare API token.
+- Keep the Cloudflare proxy active for custom proxied routes. Review dependencies, billing limits, rule backups and migrations before deployment. Restrict access to the KV namespace and its snapshots.
 
-#### Yanıt süresi:
+## Güvenlik açığı bildirme
 
-- **İlk yanıt:** 48 saat içinde
-- **Durum güncellemesi:** 7 gün içinde
-- **Düzeltme:** Ciddiyete bağlı olarak 7-30 gün
+**Açığın ayrıntılarını herkese açık paylaşmayın.** Güvenlik düzeltmeleri güncel `main` dalına uygulanır. Eski sürümler için ayrı destek verilmez.
 
-### Güvenlik Mimarisi
+1. [Proje sahibine](https://github.com/hamzaciftci) doğrulanmış özel bir kanaldan ulaşın. [Güvenlik sayfasında](https://github.com/hamzaciftci/unfiltered-hub/security) **Report a vulnerability** seçeneği görünüyorsa özel formu kullanabilirsiniz.
+2. Özel bir kanal yoksa [öneri formunda](https://github.com/hamzaciftci/unfiltered-hub/issues/new?template=feature_request.yml) sorun alanına “Özel bir iletişim kanalı gerekiyor.” yazın. Öneri alanında yalnızca “Proje sahibine özel olarak nasıl ulaşabilirim?” diye sorun. Teknik ayrıntı, ek, anahtar veya kişisel bilgi paylaşmayın. Doğrulanmış özel kanalı bekleyin.
+3. Özel raporda ilgili commit’i, beklenen davranışı, örnek verilerle tekrarlama adımlarını, olası etkiyi ve varsa çözüm önerisini belirtin. IP adreslerini, DNS geçmişini ve hesap bilgilerini çıkarın.
 
-#### DNS Gizliliği
+İlk yanıt için 48 saat, durum güncellemesi için yedi gün, düzeltme için önem derecesine göre 7–30 gün hedeflenir.
 
-UnfilteredHub, DNS gizliliğini şu şekilde korur:
+### Gizlilik ve işletim
 
-| Özellik | Açıklama |
-|---------|----------|
-| **HTTPS şifrelemesi** | Tüm DNS sorguları TLS üzerinden iletilir |
-| **Kayıt kapsamı** | Uygulama sorgu geçmişi oluşturmuyor. Worker çağrı günlükleri ve izleri varsayılan olarak kapalı. Cloudflare hesap ayarlarını ve üst sağlayıcının politikasını ayrıca denetleyin. |
-| **Tamponlanmış istatistikler** | Yalnızca toplu sayaçlar tutulur; domain veya IP bazlı sorgu kaydı tutulmaz |
-| **Edge işleme** | Veriler Cloudflare edge'de işlenir, merkezi sunucuya gitmez |
-
-#### Saldırı Yüzeyi Analizi
-
-```
-İnternet → Cloudflare Edge → Workers Runtime → unfilteredhub-doh
-                                                    │
-                                                    ├── Landing Page (statik HTML)
-                                                    ├── DNS Proxy (Cloudflare, Google, Quad9)
-                                                    ├── Blocklist (okuma)
-                                                    ├── Cache (okuma/yazma)
-                                                    ├── Stats (KV yazma)
-                                                    └── Admin API (auth gerekli)
-```
-
-#### Kimlik Doğrulama
-
-| Endpoint | Kimlik Doğrulama | Yöntem |
-|----------|-------------------|--------|
-| `GET /` | Yok (public) | — |
-| `GET /health` | Yok (public) | — |
-| `GET /apple-profile` | Yok (public) | — |
-| `GET/POST /dns-query` | Yok (public) | — |
-| `/admin/*` | Panelin boş HTML sayfası dışında gerekli | `X-API-Key` veya imzalı istek |
-
-#### Admin API Güvenliği
-
-- API key `ADMIN_KEY` secret olarak saklanır (Wrangler secrets)
-- Kod içinde hiçbir yerde hardcoded değildir
-- Panel anahtarı sayfa belleğinde kalır. Yenileme, çıkış ve 15 dakikalık hareketsizlik oturumu kapatır.
-- v3 HMAC, eski imzalarla uyumsuzdur. Gövde özeti, sorgu parametreleri ve tek kullanımlık değer imzalanır. Tekrar kontrolü Worker örneğiyle sınırlıdır. [Teknik sözleşme](DOCS.md).
-- Eşleşmeyen key → `401 Unauthorized`
-
-#### Girdi Doğrulama
-
-| Girdi | Doğrulama |
-|-------|-----------|
-| DNS domain (JSON) | URL parametresinden parse, upstream'e geçirilir |
-| DNS query (wireformat) | Binary format, label-length encoding ile parse edilir |
-| Admin domain ekleme | `toLowerCase()`, `trim()`, trailing dot temizleme, `.` kontrolü |
-| Apple profil domain | XML escape (`&`, `<`, `>`, `"`, `'`) |
-| Cursor/limit parametreleri | Sayısal parse, max limit uygulanır |
-
-### Bilinen Güvenlik Konuları
-
-#### DNS Amplification Koruması
-
-- Worker, hız sınırlaması için `CF-Connecting-IP` başlığını kullanır
-- DNS hız sınırı isolate başına bellekte uygulanır; KV yazması oluşturmaz
-- Cloudflare'in ağ düzeyindeki DDoS koruması ek bir katman sağlar
-
-#### Cache Poisoning
-
-- Anahtarda sağlayıcı seçimi, sorgu biçimi, ad, tür ve DNSSEC bayrakları ayrılır.
-- Geçici hatalar başarılı kayıt gibi saklanmaz. Sıfır TTL ve özel EDNS seçenekleri için paylaşılan önbellek kullanılmaz.
-- Üst sınırlar pozitif yanıtta 3.600, negatif yanıtta 300 saniyedir. Daha kısa geçerlilik süresi uzatılmaz.
-
-#### KV Veri Bütünlüğü
-
-- Blocklist ve allowlist tek bir KV snapshot kaydında tutulur
-- Admin API ile ekleme ve silme işlemleri güçlü bir API anahtarı gerektirir
-- Snapshot, sorgu başına KV okumasını önlemek için isolate belleğinde önbelleğe alınır
-
-### Güvenlik En İyi Uygulamaları
-
-Dağıtım yaparken:
-
-1. **Güçlü ADMIN_KEY kullanın** — En az 32 karakter, rastgele oluşturulmuş
-   ```bash
-   # Güçlü key oluşturma
-   openssl rand -hex 32
-   ```
-
-2. **İçe aktarma hedefini kontrol edin.** Betik çevrimdışı çalışabilir. Sunucuya önizleme veya yayın için yalnızca kendi HTTPS Worker adresinizi belirtin. Betik bu adrese yönetici anahtarı gönderir. Cloudflare API token'ı gerektirmez.
-
-3. **Özel domain kullanıyorsanız** Cloudflare proxy'sini aktif tutun (turuncu bulut)
-
-4. **Secret'ları asla commit etmeyin** — `.dev.vars` dosyasını `.gitignore`'a ekleyin
-
-5. **Düzenli güncelleyin** — Wrangler ve bağımlılıkları güncel tutun
-
----
-
-## 🇬🇧 English
-
-### Supported Versions
-
-| Version | Support Status |
-|---------|---------------|
-| Latest deployment (main branch) | Active support |
-| Older commits | Unsupported |
-
-This is a single-version application running on Cloudflare Workers. We recommend always deploying the latest code from the `main` branch.
-
-### Reporting a Vulnerability
-
-If you discover a security vulnerability, **please do not open a public issue**. Instead:
-
-1. **Email** the project maintainer (contact info available on their GitHub profile)
-2. Or use GitHub's **Security Advisories** feature:
-   - Repository → Security → Advisories → "New draft security advisory"
-
-#### Include in your report:
-
-- Description of the vulnerability
-- Steps to reproduce
-- Potential impact
-- Suggested fix (if any)
-
-#### Response timeline:
-
-- **Initial response:** Within 48 hours
-- **Status update:** Within 7 days
-- **Fix:** 7-30 days depending on severity
-
-### Security Architecture
-
-#### DNS Privacy
-
-UnfilteredHub protects DNS privacy through:
-
-| Feature | Description |
-|---------|-------------|
-| **HTTPS encryption** | All DNS queries transmitted over TLS |
-| **Log scope** | No application query history. Invocation logs and traces are disabled in the supplied config. Review Cloudflare account settings and upstream policies separately. |
-| **Buffered statistics** | Only aggregate counters are kept; no per-domain or per-IP query logs exist |
-| **Edge processing** | Data processed at Cloudflare edge, no central server |
-
-#### Authentication
-
-| Endpoint | Authentication | Method |
-|----------|---------------|--------|
-| `GET /` | None (public) | — |
-| `GET /health` | None (public) | — |
-| `GET /apple-profile` | None (public) | — |
-| `GET/POST /dns-query` | None (public) | — |
-| `/admin/*` | Required except the dashboard HTML shell | `X-API-Key` or signed request |
-
-#### Input Validation
-
-| Input | Validation |
-|-------|-----------|
-| DNS domain (JSON) | Parsed from URL parameter, forwarded to upstream |
-| DNS query (wireformat) | Binary format, parsed via label-length encoding |
-| Admin domain addition | `toLowerCase()`, `trim()`, trailing dot removal, `.` check |
-| Apple profile domain | XML escape (`&`, `<`, `>`, `"`, `'`) |
-| Cursor/limit parameters | Numeric parse, max limit enforced |
-
-### Security Best Practices
-
-When deploying:
-
-1. **Use a strong ADMIN_KEY** — At least 32 characters, randomly generated
-   ```bash
-   openssl rand -hex 32
-   ```
-
-2. **Verify the import destination.** The importer can run offline. Remote previews and publishing send the admin key to the supplied HTTPS Worker origin. Never supply a third-party URL. No Cloudflare API token is needed.
-
-3. **If using a custom domain**, keep Cloudflare proxy active (orange cloud)
-
-4. **Never commit secrets** — Add `.dev.vars` to `.gitignore`
-
-5. **Keep dependencies updated** — Regularly update Wrangler and other packages
-
-### Threat Model
-
-| Threat | Mitigation |
-|--------|-----------|
-| DNS query snooping | HTTPS encryption (DoH) |
-| Admin API unauthorized access | API key authentication |
-| Cache poisoning | Deterministic cache keys, trusted upstream only |
-| DDoS amplification | Cloudflare's built-in DDoS protection |
-| UI input | Validated hostnames, escaped output and text-only rendering for admin data |
-| XML injection in profiles | XML entity escaping |
-| KV data tampering | Admin API key required for writes |
-
----
-
-*This security policy is reviewed and updated as the project evolves.*
+- İstemci ve üst sağlayıcı bağlantılarında HTTPS kullanın. Cloudflare ve seçilen sağlayıcı DNS verilerini işleyebilir. GET adreslerinde sorgu görülebilir. Sayaçlar alan adı veya IP içermez. Önbellek, KV kuralları ve platform günlüklerini ayrıca inceleyin. Varsayılan yapılandırmada çağrı günlükleri, izler ve herkese açık istatistikler kapalıdır.
+- Kurulum, profil, DNS, tanılama, yerleşik liste ve giriş sayfası herkese açıktır. Yönetim verileri için `X-API-Key` veya [v3 HMAC imzası](DOCS.md#admin-api) gerekir. Eski imzalar geçersizdir. Tekrar ve hız kontrolleri Worker örneğiyle sınırlıdır. `ADMIN_ALLOWED_IPS` ek kısıtlama sağlar.
+- En az 32 karakterli rastgele `ADMIN_KEY` üretin. Worker secret kullanın, yerel anahtarı `.dev.vars` içinde tutun ve sızan anahtarları yenileyin. Panelde çıkış, sayfa yenileme veya 15 dakika hareketsizlik anahtarı bellekten siler. İçe aktarma aracı uzaktan önizlemede de anahtarı gönderir. Yalnızca doğrulanmış kendi HTTPS hedefinizi kullanın.
+- Önbellek anahtarı biçim, sağlayıcı ve DNSSEC bayraklarını ayırır. Pozitif yanıtlar en çok 3.600, uygun negatif yanıtlar 300 saniye saklanır. DNSSEC doğrulaması üst sağlayıcıya bağlıdır. Alan adı, XML, istek boyutu ve sayfalama denetimleri girdileri sınırlar.
+- KV erişimini sınırlayın. Cloudflare üzerinden yönlendirilen özel alan adlarında proxy’yi açık tutun. Bağımlılıkları, yedekleri ve [yayın kontrollerini](PRODUCTION_CHECKLIST.md) düzenli gözden geçirin.
