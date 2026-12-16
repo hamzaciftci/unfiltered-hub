@@ -13,13 +13,13 @@
 
 [English](README.md) · **Türkçe**
 
-[Kurulum](#hızlı-başlangıç) · [Cihazlar](#cihaz-bağlama) · [Özellikler](#özellikler) · [Mimari](#mimari) · [Testler](#testler) · [Dağıtım](#dağıtım) · [Belgeler](#belgeler)
+[Kurulum](#hızlı-başlangıç) · [Cihazlar](#cihaz-bağlama) · [Özellikler](#özellikler) · [Mimari](#mimari) · [Testler](#testler) · [Dağıtım](#dağıtım) · [Belgeler](#belgeler) · [CHANGELOG](#changelog)
 
 </div>
 
 **UnfilteredHub**, kendi Cloudflare Workers hesabınızda çalıştırabileceğiniz kişisel bir DNS-over-HTTPS (DoH) vekilidir. Yerleşik listeyle reklam ve izleyici alan adlarını filtreleyebilirsiniz. Yönetim panelinde bir siteyi hangi kuralın engellediğini görebilir, istisna eklemeden önce etkisini inceleyebilirsiniz. Temel filtreleme için veritabanı gerekmez.
 
-Bu kılavuz [`main` dalındaki v3.0.0](package.json) içindir. GitHub’da yayımlanan son sürüm [v2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0) olarak etiketlendi. [Sürüm farklarını inceleyin](CHANGELOG.md).
+Bu kılavuz [`main` dalındaki v3.0.0](package.json) içindir. GitHub’da yayımlanan son sürüm [v2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0). [Sürümleri karşılaştırın](#changelog).
 
 ## Hızlı başlangıç
 
@@ -182,7 +182,17 @@ DoH, cihaz ile Worker ve Worker ile sağlayıcı arasındaki bağlantıları şi
 
 - **Kullanım** · [Cihaz kurulumu ve sorun giderme](USAGE.md#kullanım-kılavuzu) · [Yayın kontrol listesi](PRODUCTION_CHECKLIST.md)
 - **Entegrasyon** · [DNS API](DOCS.md#dns-yolu) · [Yönetim API’si](DOCS.md#uç-noktalar) · [Teknik kılavuz](DOCS.md#teknik-kılavuz)
-- **Katkı** · [Katkı kılavuzu](CONTRIBUTING.md#katkı-rehberi) · [Güvenlik bildirimi](SECURITY.md#güvenlik-açığı-bildirme) · [Değişiklik günlüğü](CHANGELOG.md)
+- **Katkı** · [Katkı kılavuzu](CONTRIBUTING.md#katkı-rehberi) · [Güvenlik bildirimi](SECURITY.md#güvenlik-açığı-bildirme)
+
+## CHANGELOG
+
+| Sürüm | Durum veya tarih | Öne çıkan değişiklikler |
+|---|---|---|
+| [3.0.0](CHANGELOG.md#unreleased) | Henüz yayımlanmadı | Kural değişikliklerini önizleyebilir, filtre profillerini karşılaştırabilir ve odak saatlerini planlayabilirsiniz. |
+| [2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0) | 2026-07-07 | İkili DNS yanıtları için önbellek ve kişisel izin kuralları eklendi. KV’ye yazma sayısını azaltmak için sayaçlar toplu kaydedilmeye başladı. |
+| [1.0.0](https://github.com/hamzaciftci/unfiltered-hub/tree/v1.0.0) | 2026-02-15 | İlk sürümde alan adı filtreleme, uyarlanabilir DNS sağlayıcısı seçimi ve cihaz kurulum sihirbazı sunuldu. |
+
+[Tüm değişiklikler](CHANGELOG.md) · [v3’e geçmeden önce](CHANGELOG.md#before-upgrading)
 
 ## Lisans
 

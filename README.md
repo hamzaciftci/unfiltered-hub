@@ -13,13 +13,13 @@
 
 **English** · [Türkçe](README.tr.md)
 
-[Quick start](#quick-start) · [Devices](#connect-a-device) · [Features](#features) · [Architecture](#architecture) · [Tests](#tests) · [Deploy](#deployment) · [Docs](#documentation)
+[Quick start](#quick-start) · [Devices](#connect-a-device) · [Features](#features) · [Architecture](#architecture) · [Tests](#tests) · [Deploy](#deployment) · [Docs](#documentation) · [CHANGELOG](#changelog)
 
 </div>
 
 **UnfilteredHub** is a personal DNS-over-HTTPS (DoH) proxy you run on Cloudflare Workers. Filter ad and tracker domains with the built-in list, then use the dashboard to see which rule blocked a site and preview an exception. Basic filtering works without a database.
 
-Use [`main` (v3.0.0)](package.json) to follow this guide. The latest GitHub release is [v2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0). [Compare the versions](CHANGELOG.md).
+This guide covers [`main` (v3.0.0)](package.json). The latest GitHub release is [v2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0). [Compare versions](#changelog).
 
 ## Quick start
 
@@ -182,7 +182,17 @@ Allow for [Workers limits](https://developers.cloudflare.com/workers/platform/li
 
 - **Use the service** · [Device setup and troubleshooting](USAGE.md) · [Production checklist](PRODUCTION_CHECKLIST.md)
 - **Integrate** · [DNS API](DOCS.md#dns-api) · [Admin API](DOCS.md#admin-api) · [Technical guide](DOCS.md)
-- **Contribute** · [Contributor guide](CONTRIBUTING.md) · [Security reports](SECURITY.md) · [Changelog](CHANGELOG.md)
+- **Contribute** · [Contributor guide](CONTRIBUTING.md) · [Security reports](SECURITY.md)
+
+## CHANGELOG
+
+| Version | Status or date | Highlights |
+|---|---|---|
+| [3.0.0](CHANGELOG.md#unreleased) | Unreleased | Preview rule changes, compare filter profiles and schedule focus hours. |
+| [2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0) | 2026-07-07 | Cache binary DNS responses, add personal allow rules and batch statistics to reduce KV writes. |
+| [1.0.0](https://github.com/hamzaciftci/unfiltered-hub/tree/v1.0.0) | 2026-02-15 | Initial DoH proxy with domain filtering, adaptive resolver selection and a device setup wizard. |
+
+[Full changelog](CHANGELOG.md) · [Before upgrading to v3](CHANGELOG.md#before-upgrading)
 
 ## License
 
