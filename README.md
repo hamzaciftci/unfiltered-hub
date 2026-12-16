@@ -26,7 +26,7 @@ In this local dashboard, the rule for `doubleclick.net` also blocks `ads.doublec
 
 ## Try the live service
 
-The [public Worker](https://unfilteredhub-doh.nobetci-eczane.workers.dev/?lang=en) runs [v3.0.0](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health), matching the [package on main](package.json). As of 16 December 2026, [v2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0) is the latest GitHub release.
+The [public Worker](https://unfilteredhub-doh.nobetci-eczane.workers.dev/?lang=en) runs [v3.0.0](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health), matching the [package on main](package.json). The [GitHub release](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v3.0.0) was published on 16 December 2026.
 
 **DoH endpoint**
 
@@ -219,11 +219,11 @@ Allow for [Workers limits](https://developers.cloudflare.com/workers/platform/li
 
 | Version | Status or date | Highlights |
 |---|---|---|
-| [3.0.0](CHANGELOG.md#unreleased) | [Live](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health) · No GitHub release yet | Preview rule changes, compare filter profiles and schedule focus hours. |
+| [3.0.0](CHANGELOG.md#v300) | [Live](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health) · 2026-12-16 | Preview rule changes, compare filter profiles and schedule focus hours. |
 | [2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0) | 2026-07-07 | Cache binary DNS responses, add personal allow rules and batch statistics to reduce KV writes. |
 | [1.0.0](https://github.com/hamzaciftci/unfiltered-hub/tree/v1.0.0) | 2026-02-15 | Initial DoH proxy with domain filtering, adaptive resolver selection and a device setup wizard. |
 
-[Full changelog](CHANGELOG.md) · [Before upgrading to v3](CHANGELOG.md#before-upgrading)
+[Full changelog](CHANGELOG.md) · [Compare v2.0.0 with v3.0.0](https://github.com/hamzaciftci/unfiltered-hub/compare/v2.0.0...v3.0.0) · [Before upgrading to v3](CHANGELOG.md#before-upgrading)
 
 ## License
 

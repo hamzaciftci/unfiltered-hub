@@ -26,7 +26,7 @@ Bu yerel panel örneğinde `doubleclick.net` kuralı, `ads.doubleclick.net` alt 
 
 ## Canlı hizmeti deneyin
 
-[Canlı Worker](https://unfilteredhub-doh.nobetci-eczane.workers.dev/?lang=tr) ile [main dalındaki paket](package.json) [v3.0.0](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health) sürümünde. 16 Aralık 2026 itibarıyla GitHub’da yayımlanan son sürüm [v2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0).
+[Canlı Worker](https://unfilteredhub-doh.nobetci-eczane.workers.dev/?lang=tr) ile [main dalındaki paket](package.json) [v3.0.0](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health) sürümünde. [GitHub sürümü](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v3.0.0) 16 Aralık 2026’da yayımlandı.
 
 **DoH adresi**
 
@@ -219,11 +219,11 @@ DoH, cihaz ile Worker ve Worker ile sağlayıcı arasındaki bağlantıları şi
 
 | Sürüm | Durum veya tarih | Öne çıkan değişiklikler |
 |---|---|---|
-| [3.0.0](CHANGELOG.md#unreleased) | [Canlıda](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health) · GitHub sürümü henüz yok | Kural değişikliklerini önizleyebilir, filtre profillerini karşılaştırabilir ve odak saatlerini planlayabilirsiniz. |
+| [3.0.0](CHANGELOG.md#v300) | [Canlıda](https://unfilteredhub-doh.nobetci-eczane.workers.dev/health) · 2026-12-16 | Kural değişikliklerini önizleyebilir, filtre profillerini karşılaştırabilir ve odak saatlerini planlayabilirsiniz. |
 | [2.0.0](https://github.com/hamzaciftci/unfiltered-hub/releases/tag/v2.0.0) | 2026-07-07 | İkili DNS yanıtları için önbellek ve kişisel izin kuralları eklendi. KV’ye yazma sayısını azaltmak için sayaçlar toplu kaydedilmeye başladı. |
 | [1.0.0](https://github.com/hamzaciftci/unfiltered-hub/tree/v1.0.0) | 2026-02-15 | İlk sürümde alan adı filtreleme, uyarlanabilir DNS sağlayıcısı seçimi ve cihaz kurulum sihirbazı sunuldu. |
 
-[Tüm değişiklikler](CHANGELOG.md) · [v3’e geçmeden önce](CHANGELOG.md#before-upgrading)
+[Tüm değişiklikler](CHANGELOG.md) · [v2.0.0 ile v3.0.0’ı karşılaştırın](https://github.com/hamzaciftci/unfiltered-hub/compare/v2.0.0...v3.0.0) · [v3’e geçmeden önce](CHANGELOG.md#before-upgrading)
 
 ## Lisans
 
