@@ -36,12 +36,12 @@
     "import": "node --experimental-strip-types scripts/import-blocklist.ts"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261214.1",
-    "@playwright/test": "1.66.0",
-    "miniflare": "5.20261208.1",
-    "typescript": "^5.7.0",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@playwright/test": "1.66.1",
+    "miniflare": "5.20261216.0",
+    "typescript": "^7.1.2",
     "vitest": "5.1.2",
-    "wrangler": "4.173.1"
+    "wrangler": "4.176.0"
   },
   "dependencies": {
     "qrcode-generator": "2.0.4"
